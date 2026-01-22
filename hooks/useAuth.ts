@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { User, Session } from '@supabase/supabase-js';
+import { User, Session, AuthChangeEvent } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { TeamMember } from '../types';
 
@@ -12,24 +12,53 @@ interface UseAuthReturn {
   signOut: () => Promise<void>;
 }
 
+// 타임아웃 상수
+const PROFILE_FETCH_TIMEOUT = 10000; // 10초
+const AUTH_FALLBACK_TIMEOUT = 15000; // 15초
+
 export function useAuth(): UseAuthReturn {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<TeamMember | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Race condition 방지: 초기화 완료 여부 추적
-  const initializedRef = useRef(false);
+  // 마운트 상태 및 중복 호출 방지
+  const mountedRef = useRef(true);
+  const fetchingRef = useRef(false);
+  const loadingRef = useRef(true); // 폴백 타임아웃용 최신 loading 상태
+  const abortControllerRef = useRef<AbortController | null>(null);
 
-  // 프로필 조회 함수
+  // 프로필 조회 함수 (10초 타임아웃 + AbortController)
   const fetchProfile = useCallback(async (userId: string): Promise<TeamMember | null> => {
+    // 중복 호출 방지
+    if (fetchingRef.current) {
+      console.log('[Auth] Profile fetch already in progress, skipping');
+      return null;
+    }
+    fetchingRef.current = true;
+
+    // 이전 요청 취소
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = new AbortController();
+
     console.log('[Auth] Fetching profile for userId:', userId);
+
+    const timeoutId = setTimeout(() => {
+      console.warn('[Auth] Profile fetch timeout, aborting...');
+      abortControllerRef.current?.abort();
+    }, PROFILE_FETCH_TIMEOUT);
+
     try {
       const { data, error } = await supabase
         .from('team_members')
         .select('*')
         .eq('auth_user_id', userId)
-        .maybeSingle();  // null 반환 (에러 없이) - .single()은 결과 없으면 에러 발생
+        .maybeSingle()
+        .abortSignal(abortControllerRef.current.signal);
+
+      clearTimeout(timeoutId);
+
+      if (!mountedRef.current) return null;
 
       if (error) {
         console.warn('[Auth] Profile fetch error:', error.message, error.code);
@@ -53,86 +82,102 @@ export function useAuth(): UseAuthReturn {
         authUserId: data.auth_user_id,
       };
     } catch (err) {
-      console.error('[Auth] Profile fetch failed:', err);
+      clearTimeout(timeoutId);
+      if (err instanceof Error) {
+        if (err.name === 'AbortError') {
+          console.error('[Auth] Profile fetch aborted (timeout or cleanup)');
+        } else {
+          console.error('[Auth] Profile fetch failed:', err.message);
+        }
+      }
       return null;
+    } finally {
+      fetchingRef.current = false;
     }
   }, []);
 
-  useEffect(() => {
-    // StrictMode에서 중복 실행 방지
-    if (initializedRef.current) {
-      console.log('[Auth] Already initialized, skipping...');
-      return;
-    }
-    initializedRef.current = true;
+  // 인증 상태 변경 핸들러
+  const handleAuthChange = useCallback(async (
+    event: AuthChangeEvent,
+    currentSession: Session | null
+  ) => {
+    console.log('[Auth] Auth event:', event, currentSession?.user?.email ?? 'no user');
 
-    // Get initial session and profile
-    const initializeAuth = async () => {
-      try {
-        console.log('[Auth] 1. Initializing auth...');
-        const { data, error } = await supabase.auth.getSession();
+    if (!mountedRef.current) return;
 
-        if (error) {
-          console.error('[Auth] getSession error:', error.message);
-          setLoading(false);
-          return;
+    // 세션과 유저 상태 동기적으로 업데이트
+    setSession(currentSession);
+    setUser(currentSession?.user ?? null);
+
+    if (currentSession?.user) {
+      // setTimeout으로 defer하여 Supabase 클라이언트 데드락 방지
+      setTimeout(async () => {
+        if (!mountedRef.current) return;
+
+        try {
+          const userProfile = await fetchProfile(currentSession.user.id);
+          if (mountedRef.current) {
+            setProfile(userProfile);
+          }
+        } catch (err) {
+          console.error('[Auth] Profile fetch in handler failed:', err);
+          if (mountedRef.current) {
+            setProfile(null);
+          }
+        } finally {
+          if (mountedRef.current) {
+            setLoading(false);
+            loadingRef.current = false;
+            console.log('[Auth] Auth initialization complete via', event);
+          }
         }
-
-        const session = data.session;
-        console.log('[Auth] 2. Session:', session ? `User ${session.user.email}` : 'No session');
-
-        setSession(session);
-        setUser(session?.user ?? null);
-
-        if (session?.user) {
-          console.log('[Auth] 3. Fetching profile...');
-          const userProfile = await fetchProfile(session.user.id);
-          setProfile(userProfile);
-          console.log('[Auth] 4. Profile loaded:', userProfile?.name ?? 'none');
-        }
-      } catch (err) {
-        console.error('[Auth] Initialization failed:', err);
-      } finally {
-        setLoading(false);
-        console.log('[Auth] 5. Initialization complete');
-      }
-    };
-
-    initializeAuth();
-
-    // Listen for auth changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      // INITIAL_SESSION 이벤트는 getSession()과 중복되므로 무시
-      if (event === 'INITIAL_SESSION') {
-        console.log('[Auth] INITIAL_SESSION event ignored (handled by getSession)');
-        return;
-      }
-
-      console.log('[Auth] Auth state changed:', event);
-      setSession(session);
-      setUser(session?.user ?? null);
-
-      if (session?.user) {
-        const userProfile = await fetchProfile(session.user.id);
-        setProfile(userProfile);
-      } else {
-        setProfile(null);
-      }
-
+      }, 0);
+    } else {
+      setProfile(null);
       setLoading(false);
-    });
-
-    return () => subscription.unsubscribe();
+      loadingRef.current = false;
+      console.log('[Auth] No session, loading complete');
+    }
   }, [fetchProfile]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+
+    console.log('[Auth] Setting up auth listener...');
+
+    // onAuthStateChange를 단일 진실 공급원으로 사용
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(handleAuthChange);
+
+    // 15초 폴백 타임아웃 - 최후의 안전장치
+    const fallbackTimer = setTimeout(() => {
+      if (mountedRef.current && loadingRef.current) {
+        console.warn('[Auth] Fallback timeout reached, forcing loading=false');
+        setLoading(false);
+        loadingRef.current = false;
+      }
+    }, AUTH_FALLBACK_TIMEOUT);
+
+    return () => {
+      console.log('[Auth] Cleaning up auth listener');
+      mountedRef.current = false;
+      clearTimeout(fallbackTimer);
+      abortControllerRef.current?.abort();
+      subscription.unsubscribe();
+    };
+  }, [handleAuthChange]);
 
   const signIn = useCallback(async (email: string, password: string): Promise<void> => {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
+    // onAuthStateChange가 나머지 처리
   }, []);
 
   const signOut = useCallback(async (): Promise<void> => {
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
+    // 즉시 상태 초기화 (UX 개선)
+    setSession(null);
+    setUser(null);
     setProfile(null);
   }, []);
 
