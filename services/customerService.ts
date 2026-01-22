@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import { Customer, HistoryLog, Memo } from '../types';
+import { Customer, HistoryLog, Memo, CustomerCategory } from '../types';
 import {
   DbCustomer,
   DbHistoryLog,
@@ -67,7 +67,7 @@ export async function addCustomer(customer: Customer): Promise<{ customer: Custo
   if (existing) {
     customerData.is_duplicate = true;
     customerData.original_id = existing.id;
-    customerData.category = existing.category; // Inherit category
+    customerData.category = CustomerCategory.Existing;
   }
 
   const { data, error } = await supabase

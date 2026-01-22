@@ -1,19 +1,51 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Customer, CustomerCategory, CustomerStatus } from '../types';
-import { Loader2, AlertCircle } from 'lucide-react';
+import { Loader2, AlertCircle, CheckCircle2, AlertTriangle, X } from 'lucide-react';
 
 interface LandingPageProps {
   onSubmit: (c: Customer) => Promise<boolean>;
 }
 
 const LandingPage: React.FC<LandingPageProps> = ({ onSubmit }) => {
-  const [name, setName] = useState('');
+  // URL 파라미터 읽기
+  const [searchParams] = useSearchParams();
+  const source = searchParams.get('source') || '랜딩페이지_직접';
+  const title = searchParams.get('title') || '빠른 대출 상담';
+  const description = searchParams.get('desc') || '정보를 입력하시면 5분 내로 연락드립니다.';
+
+  // 모달 커스텀 문구 (URL 파라미터)
+  const successTitle = searchParams.get('successTitle') || '접수 완료';
+  const successMessage = searchParams.get('successMsg') || '빠른 시일 내에 연락드리겠습니다.';
+  const duplicateTitle = searchParams.get('dupTitle') || '이미 등록된 연락처';
+  const duplicateMessage = searchParams.get('dupMsg') || '담당자가 확인 후 연락드리겠습니다.';
+
+  // 폼 상태 (연락처만)
   const [phone, setPhone] = useState('');
-  const [amount, setAmount] = useState('');
-  const [submitted, setSubmitted] = useState(false);
+  const [showModal, setShowModal] = useState(false);
   const [isDuplicate, setIsDuplicate] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // 모달 닫기 및 폼 초기화
+  const handleCloseModal = useCallback(() => {
+    setShowModal(false);
+    setPhone('');
+    setIsDuplicate(false);
+  }, []);
+
+  // Enter 키로 모달 닫기
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (showModal && e.key === 'Enter') {
+        e.preventDefault();
+        handleCloseModal();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showModal, handleCloseModal]);
+
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -22,12 +54,12 @@ const LandingPage: React.FC<LandingPageProps> = ({ onSubmit }) => {
 
     const newCustomer: Customer = {
       id: `ext-${Date.now()}`,
-      source: '랜딩페이지_직접',
+      source: source, // URL 파라미터에서 동적으로
       category: CustomerCategory.New,
       status: CustomerStatus.Potential,
-      name,
+      name: '', // 빈 값 - 나중에 직원이 입력
       phone,
-      neededAmount: Number(amount) * 10000,
+      neededAmount: 0, // placeholder - 나중에 직원이 수정
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       history: [],
@@ -50,7 +82,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onSubmit }) => {
     try {
       const dup = await onSubmit(newCustomer);
       setIsDuplicate(dup);
-      setSubmitted(true);
+      setShowModal(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : '접수 중 오류가 발생했습니다. 다시 시도해주세요.');
     } finally {
@@ -58,111 +90,107 @@ const LandingPage: React.FC<LandingPageProps> = ({ onSubmit }) => {
     }
   };
 
-  if (submitted) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-100">
-        <div className="bg-white p-8 rounded-lg shadow-lg text-center max-w-md w-full">
-          {isDuplicate ? (
-            <>
-              <div className="w-16 h-16 bg-yellow-100 text-yellow-600 rounded-full flex items-center justify-center mx-auto mb-4">
-                <span className="text-2xl">!</span>
-              </div>
-              <h2 className="text-2xl font-bold text-gray-800 mb-2">접수 완료 (중복)</h2>
-              <p className="text-gray-600">이미 등록된 연락처입니다.<br/>담당자가 확인 후 연락드리겠습니다.</p>
-            </>
-          ) : (
-             <>
-              <div className="w-16 h-16 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-4">
-                <span className="text-2xl">✓</span>
-              </div>
-              <h2 className="text-2xl font-bold text-gray-800 mb-2">접수 완료</h2>
-              <p className="text-gray-600">상담 신청이 성공적으로 접수되었습니다.<br/>빠른 시일 내에 연락드리겠습니다.</p>
-            </>
-          )}
-          <button
-            onClick={() => window.location.reload()}
-            className="mt-6 text-blue-500 underline text-sm"
-          >
-            돌아가기
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-500 to-indigo-700 flex flex-col items-center justify-center p-4">
-      <div className="bg-white w-full max-w-md p-8 rounded-xl shadow-2xl">
-        <div className="text-center mb-8">
-            <h1 className="text-3xl font-extrabold text-slate-900 mb-2">빠른 대출 상담</h1>
-            <p className="text-slate-500">정보를 입력하시면 5분 내로 연락드립니다.</p>
-        </div>
+    <>
+      {/* Completion Modal */}
+      {showModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm p-6 text-center relative">
+            {/* Close button */}
+            <button
+              onClick={handleCloseModal}
+              className="absolute top-3 right-3 p-1 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100 transition-colors"
+            >
+              <X size={20} />
+            </button>
 
-        {error && (
-          <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg flex items-center gap-3">
-            <AlertCircle className="w-5 h-5 text-red-600 flex-shrink-0" />
-            <p className="text-red-700 text-sm">{error}</p>
+            {isDuplicate ? (
+              <>
+                <div className="w-16 h-16 bg-yellow-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                  <AlertTriangle className="w-8 h-8 text-yellow-600" />
+                </div>
+                <h2 className="text-xl font-bold text-gray-800 mb-2">{duplicateTitle}</h2>
+                <p className="text-gray-600 text-sm">{duplicateMessage}</p>
+              </>
+            ) : (
+              <>
+                <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                  <CheckCircle2 className="w-8 h-8 text-green-600" />
+                </div>
+                <h2 className="text-xl font-bold text-gray-800 mb-2">{successTitle}</h2>
+                <p className="text-gray-600 text-sm">{successMessage}</p>
+              </>
+            )}
+
+            <button
+              onClick={handleCloseModal}
+              className="mt-6 w-full bg-blue-600 text-white font-medium py-2.5 rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              확인
+            </button>
           </div>
-        )}
+        </div>
+      )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">이름</label>
-                <input
-                    required
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="w-full border-gray-300 rounded-md shadow-sm p-3 border focus:ring-blue-500 focus:border-blue-500"
-                    placeholder="홍길동"
-                    disabled={loading}
-                />
+      {/* Main Landing Page */}
+      <div className="min-h-screen bg-gradient-to-br from-blue-500 to-indigo-700 flex flex-col items-center justify-center p-4">
+        <div className="bg-white w-full max-w-md p-8 rounded-xl shadow-2xl">
+          <div className="text-center mb-8">
+            <h1 className="text-3xl font-extrabold text-slate-900 mb-2">{title}</h1>
+            <p className="text-slate-500">{description}</p>
+          </div>
+
+          {error && (
+            <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg flex items-center gap-3">
+              <AlertCircle className="w-5 h-5 text-red-600 flex-shrink-0" />
+              <p className="text-red-700 text-sm">{error}</p>
             </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">연락처</label>
-                <input
-                    required
-                    type="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    className="w-full border-gray-300 rounded-md shadow-sm p-3 border focus:ring-blue-500 focus:border-blue-500"
-                    placeholder="010-0000-0000"
-                    disabled={loading}
-                />
-            </div>
-            <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">필요 금액 (만원)</label>
-                <input
-                    required
-                    type="number"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    className="w-full border-gray-300 rounded-md shadow-sm p-3 border focus:ring-blue-500 focus:border-blue-500"
-                    placeholder="1000"
-                    disabled={loading}
-                />
+              <label className="block text-sm font-medium text-gray-700 mb-1">연락처</label>
+              <input
+                required
+                type="tel"
+                value={phone}
+                onChange={(e) => {
+                  const val = e.target.value.replace(/[^0-9]/g, '');
+                  let formatted = val;
+                  if (val.length > 3 && val.length <= 7) {
+                    formatted = `${val.slice(0, 3)}-${val.slice(3)}`;
+                  } else if (val.length > 7) {
+                    formatted = `${val.slice(0, 3)}-${val.slice(3, 7)}-${val.slice(7, 11)}`;
+                  }
+                  setPhone(formatted);
+                }}
+                className="w-full border-gray-300 rounded-md shadow-sm p-3 border focus:ring-blue-500 focus:border-blue-500"
+                placeholder="010-0000-0000"
+                disabled={loading}
+              />
             </div>
 
             <button
-                type="submit"
-                disabled={loading}
-                className="w-full bg-blue-600 text-white font-bold py-3 rounded-md hover:bg-blue-700 transition-colors shadow-lg mt-4 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              type="submit"
+              disabled={loading}
+              className="w-full bg-blue-600 text-white font-bold py-3 rounded-md hover:bg-blue-700 transition-colors shadow-lg mt-4 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
-                {loading ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    접수 중...
-                  </>
-                ) : (
-                  '무료 상담 신청하기'
-                )}
+              {loading ? (
+                <>
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  접수 중...
+                </>
+              ) : (
+                '무료 상담 신청하기'
+              )}
             </button>
-        </form>
-        <p className="text-xs text-gray-400 mt-6 text-center">
+          </form>
+          <p className="text-xs text-gray-400 mt-6 text-center">
             귀하의 정보는 암호화되어 안전하게 처리됩니다.
-        </p>
+          </p>
+        </div>
       </div>
-    </div>
+    </>
   );
 };
 

@@ -1,15 +1,17 @@
 import React, { useMemo, useState } from 'react';
-import { Customer, CustomerStatus, DateFilterType } from '../types';
+import { Customer, CustomerStatus, DateFilterType, TeamMember } from '../types';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { Calendar, Users, FileText, CheckCircle, AlertTriangle } from 'lucide-react';
 
 interface DashboardProps {
   customers: Customer[];
+  profile: TeamMember | null;
 }
 
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8'];
 
-const Dashboard: React.FC<DashboardProps> = ({ customers }) => {
+const Dashboard: React.FC<DashboardProps> = ({ customers, profile }) => {
+  const isStaff = profile?.role === 'Staff';
   const [timeFilter, setTimeFilter] = useState<DateFilterType>('today');
 
   // Filter Logic
@@ -69,10 +71,15 @@ const Dashboard: React.FC<DashboardProps> = ({ customers }) => {
     <div className="p-6 h-full overflow-y-auto custom-scrollbar">
       {/* Time Filter Bar */}
       <div className="flex items-center justify-between mb-8 bg-white p-4 rounded-lg shadow-sm border border-gray-100">
-        <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
-          <Calendar className="text-primary" />
-          실시간 현황
-        </h2>
+        <div>
+          <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
+            <Calendar className="text-primary" />
+            {isStaff ? '내 담당 고객 현황' : '실시간 현황'}
+          </h2>
+          {isStaff && (
+            <p className="text-sm text-gray-500 mt-1">담당으로 배정된 고객만 표시됩니다</p>
+          )}
+        </div>
         <div className="flex bg-slate-100 p-1 rounded-lg">
           {(['today', 'week', 'month', 'prevMonth', 'all'] as const).map((filter) => (
             <button

@@ -49,6 +49,8 @@ export interface DbTeamMember {
   name: string;
   role: 'Admin' | 'Manager' | 'Staff';
   team_id: string | null;
+  email: string | null;
+  auth_user_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -152,6 +154,8 @@ export function teamMemberToDb(member: TeamMember): Omit<DbTeamMember, 'id' | 'c
     name: member.name,
     role: member.role,
     team_id: member.teamId || null,
+    email: member.email || null,
+    auth_user_id: member.authUserId || null,
   };
 }
 
@@ -162,6 +166,8 @@ export function dbToTeamMember(db: DbTeamMember): TeamMember {
     name: db.name,
     role: db.role,
     teamId: db.team_id || '',
+    email: db.email || undefined,
+    authUserId: db.auth_user_id || undefined,
   };
 }
 

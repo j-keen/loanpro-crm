@@ -28,7 +28,7 @@ const generateMockCustomers = (): Customer[] => {
   const customers: Customer[] = [];
   const statuses = Object.values(CustomerStatus);
   const categories = Object.values(CustomerCategory);
-  
+
   for (let i = 0; i < 60; i++) {
     const isDup = i % 15 === 0 && i > 0;
     const date = new Date();
@@ -59,7 +59,7 @@ const generateMockCustomers = (): Customer[] => {
       assignedTeamId: i % 3 === 0 ? 't1' : undefined,
       assignedMemberId: i % 3 === 0 ? 'm1' : undefined,
       isDuplicate: isDup,
-      originalId: isDup ? `c-${i-15}` : undefined,
+      originalId: isDup ? `c-${i - 15}` : undefined,
       history: [
         {
           id: `h-${i}`,
@@ -82,7 +82,6 @@ export const CATEGORY_COLORS: Record<CustomerCategory, string> = {
   [CustomerCategory.Existing]: 'bg-purple-100 text-purple-800 border-purple-200',
   [CustomerCategory.Blacklist]: 'bg-gray-800 text-white border-gray-900',
   [CustomerCategory.VIP]: 'bg-yellow-100 text-yellow-800 border-yellow-200',
-  [CustomerCategory.Receipt]: 'bg-gray-100 text-gray-800 border-gray-200',
 };
 
 export const STATUS_COLORS: Record<CustomerStatus, string> = {

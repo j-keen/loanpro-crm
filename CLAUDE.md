@@ -4,61 +4,109 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-LoanPro CRM is a Korean-language loan customer relationship management system built with React. It features real-time dashboards, customer tracking with duplicate detection, team management, and a public intake form.
+LoanPro CRM is a Korean-language loan customer relationship management system built with React + Supabase. It features real-time dashboards, customer tracking with duplicate detection, team management, landing page templates, and a public intake form.
 
 ## Commands
 
 ```bash
 npm install      # Install dependencies
-npm run dev      # Start dev server at http://localhost:3000
+npm run dev      # Start Vite dev server
 npm run build    # Production build to /dist
 npm run preview  # Preview production build
+npm run seed     # Populate database with sample data (tsx scripts/seed.ts)
 ```
 
 ## Architecture
 
-### State Management
-Global state lives in `App.tsx` and is passed down via props. No external state library is used. Key state:
-- `customers: Customer[]` - All customer records
-- `teams: Team[]` - Team structure with members
-- `isAdmin: boolean` - Controls admin UI visibility
+### Data Flow
+```
+Components → Hooks (useCustomers, useTeams) → Services → Supabase
+                                              ↓
+                                         Transformers (snake_case ↔ camelCase)
+```
 
-### Routing
-Uses `HashRouter` from react-router-dom (not BrowserRouter). Routes:
-- `/` - Dashboard with analytics
-- `/customers` - Customer list with filtering/pagination
-- `/team` - Team member management
-- `/admin` - Admin tools (requires admin mode)
-- `/landing` - Public customer intake form (separate layout, no nav)
+### State Management
+- **Auth**: `AuthContext` wraps the app, provides `user`, `signIn`, `signOut`
+- **Data**: Custom hooks (`useCustomers`, `useTeams`, `useLandingTemplates`) fetch from Supabase and manage local state
+- **Props**: Data flows down from `AuthenticatedApp` component to child routes
+
+### Routing (HashRouter)
+- `/` - Dashboard
+- `/customers` - Customer list with bulk operations
+- `/landing-mgmt` - Landing template management
+- `/team` - Team member management (drag-drop with @dnd-kit)
+- `/admin` - Admin tools (requires admin mode toggle)
+- `/landing` - **Public** intake form (no auth, separate layout)
+
+### Service Layer
+Services in `services/` handle all Supabase operations:
+- **Transformers** (`transformers.ts`): Convert between DB snake_case and app camelCase
+- **Bulk operations**: `bulkDeleteCustomers`, `bulkUpdateStatus`, `bulkUpdateAssignee` use `Promise.allSettled` for partial success handling
 
 ### Data Models (types.ts)
-- `Customer` - Core entity with Korean enum values for `category` (신규고객, 기존고객, etc.) and `status` (가망고객, 진행중, etc.)
+- `Customer` - Korean enum values: `category` (신규고객, 기존고객, etc.), `status` (가망고객, 진행중, etc.)
+- `LandingTemplate` - Configurable intake form variants with custom success/duplicate messages
 - `Team` / `TeamMember` - Team structure with roles (Admin/Manager/Staff)
-- `HistoryLog` / `Memo` - Customer activity tracking
-
-### Component Structure
-```
-components/
-├── Dashboard.tsx      # KPIs, bar/pie charts with date filtering
-├── CustomerList.tsx   # Table with search, multi-filter, pagination, column toggle
-├── CustomerDetail.tsx # Slide-over form editor with memo/history sidebar
-├── LandingPage.tsx    # Public intake form (separate from main layout)
-├── TeamManagement.tsx # Team assignment UI
-└── AdminTools.tsx     # CSV export, admin utilities
-```
 
 ### Key Implementation Details
-- **Duplicate detection**: Phone number matching in `addCustomer()` (App.tsx:21-28)
-- **Mock data**: 60 customers generated in `constants.ts` with ~15% duplicate rate
-- **Styling**: Tailwind CSS via CDN in index.html (not PostCSS build)
-- **Date filtering**: 'today', 'week', 'month', 'prevMonth', 'all', 'custom' types
+- **Duplicate detection**: Phone number matching in `customerService.addCustomer()` - marks as duplicate and links to original
+- **Styling**: Tailwind CSS via CDN in index.html (not PostCSS)
+- **Charts**: Recharts for dashboard analytics
 
 ## Environment Variables
 
-Set `GEMINI_API_KEY` in `.env.local` for Gemini API integration (currently placeholder).
+Required in `.env.local`:
+```
+VITE_SUPABASE_URL=your-supabase-url
+VITE_SUPABASE_ANON_KEY=your-anon-key
+```
+
+## Database Tables
+
+- `customers` - Core customer data
+- `customer_history` - Activity logs per customer
+- `customer_memos` - Notes per customer
+- `teams` - Team definitions
+- `team_members` - Team member assignments
+- `landing_templates` - Landing page configurations
+
+## Edge Functions
+
+### 배포
+```bash
+npx supabase login                              # 최초 1회
+npx supabase functions deploy <function-name>   # 함수 배포
+```
+
+### 호출 시 필수 헤더 (가드레일)
+**Edge Function 호출 시 반드시 Authorization 헤더를 포함해야 합니다.**
+
+```typescript
+// ✅ 올바른 방법
+const response = await fetch(url, {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
+    'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY
+  },
+  body: JSON.stringify(data)
+});
+
+// ❌ 잘못된 방법 - 401 Unauthorized 오류 발생
+const response = await fetch(url, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(data)
+});
+```
+
+### Edge Functions 목록
+- `create-team-member-auth` - 팀원 로그인 계정 생성
+- `reset-team-member-password` - 팀원 비밀번호 초기화
 
 ## Notes
 
 - All UI text is in Korean
 - No testing framework configured
-- No backend - uses mock data; designed for future Supabase integration
+- User accounts created via Supabase Dashboard > Authentication > Users

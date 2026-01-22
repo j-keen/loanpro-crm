@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { Database, Lock, Mail, AlertCircle } from 'lucide-react';
+import { Database, Lock, User, AlertCircle } from 'lucide-react';
 
 interface LoginProps {
   onLogin: (email: string, password: string) => Promise<void>;
 }
 
 const Login: React.FC<LoginProps> = ({ onLogin }) => {
-  const [email, setEmail] = useState('');
+  const [loginId, setLoginId] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -17,7 +17,11 @@ const Login: React.FC<LoginProps> = ({ onLogin }) => {
     setLoading(true);
 
     try {
-      await onLogin(email, password);
+      // ID에 @loan.local 자동 추가 (기존 이메일 형식은 그대로 사용)
+      const loginEmail = loginId.includes('@') ? loginId : `${loginId}@loan.local`;
+      // 비밀번호에 !! 자동 추가 (6자 미만인 경우 - Supabase 최소 요구사항 충족)
+      const loginPassword = password.length < 6 ? `${password}!!` : password;
+      await onLogin(loginEmail, loginPassword);
     } catch (err) {
       setError(err instanceof Error ? err.message : '로그인에 실패했습니다.');
     } finally {
@@ -45,16 +49,16 @@ const Login: React.FC<LoginProps> = ({ onLogin }) => {
 
         <form onSubmit={handleSubmit} className="space-y-6">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">이메일</label>
+            <label className="block text-sm font-medium text-gray-700 mb-2">로그인 ID</label>
             <div className="relative">
-              <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+              <User className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
               <input
-                type="email"
+                type="text"
                 required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                value={loginId}
+                onChange={(e) => setLoginId(e.target.value)}
                 className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
-                placeholder="admin@example.com"
+                placeholder="admin"
                 disabled={loading}
               />
             </div>

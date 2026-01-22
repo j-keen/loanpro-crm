@@ -1,10 +1,12 @@
 import React, { createContext, useContext, ReactNode } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { useAuth } from '../hooks/useAuth';
+import { TeamMember } from '../types';
 
 interface AuthContextType {
   user: User | null;
   session: Session | null;
+  profile: TeamMember | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;

@@ -5,7 +5,7 @@ import {
   moveMember as moveMemberService,
   addMember as addMemberService,
   updateMember as updateMemberService,
-  deleteMember as deleteMemberService,
+  deleteMemberWithAuth as deleteMemberService,
   addTeam as addTeamService,
   deleteTeam as deleteTeamService,
 } from '../services/teamService';
@@ -15,7 +15,7 @@ interface UseTeamsReturn {
   loading: boolean;
   error: string | null;
   moveMember: (memberId: string, targetTeamId: string) => Promise<void>;
-  addMember: (member: Omit<TeamMember, 'id'>) => Promise<void>;
+  addMember: (member: Omit<TeamMember, 'id'>) => Promise<TeamMember>;
   updateMember: (member: TeamMember) => Promise<void>;
   deleteMember: (memberId: string) => Promise<void>;
   addTeam: (name: string) => Promise<void>;
@@ -82,7 +82,7 @@ export function useTeams(): UseTeamsReturn {
     }
   }, []);
 
-  const addMember = useCallback(async (member: Omit<TeamMember, 'id'>): Promise<void> => {
+  const addMember = useCallback(async (member: Omit<TeamMember, 'id'>): Promise<TeamMember> => {
     try {
       const newMember = await addMemberService(member);
       setTeams(prevTeams => {
@@ -93,6 +93,7 @@ export function useTeams(): UseTeamsReturn {
           return team;
         });
       });
+      return newMember;  // 추가된 팀원 반환
     } catch (err) {
       setError(err instanceof Error ? err.message : '팀원 추가에 실패했습니다');
       throw err;

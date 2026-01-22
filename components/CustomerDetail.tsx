@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Customer, CustomerCategory, CustomerStatus, Team, Memo } from '../types';
 import { CATEGORY_COLORS, STATUS_COLORS } from '../constants';
-import { ArrowLeft, Save, Clock, StickyNote, AlertTriangle, ExternalLink, Loader2 } from 'lucide-react';
+import { ArrowLeft, Save, Clock, StickyNote, AlertTriangle, ExternalLink, Loader2, ChevronLeft, ChevronRight, Edit2, X } from 'lucide-react';
 
 interface CustomerDetailProps {
   customer: Customer;
@@ -9,22 +9,97 @@ interface CustomerDetailProps {
   teams: Team[];
   onBack: () => void;
   onUpdate: (c: Customer) => Promise<void>;
+  isModal?: boolean;
+  prevCustomerId?: string;
+  nextCustomerId?: string;
+  onNavigate?: (id: string) => void;
 }
 
-const CustomerDetail: React.FC<CustomerDetailProps> = ({ customer, customers, teams, onBack, onUpdate }) => {
+const formatNumber = (num: number) => num.toLocaleString();
+
+const CustomerDetail: React.FC<CustomerDetailProps> = ({
+  customer,
+  customers,
+  teams,
+  onBack,
+  onUpdate,
+  isModal = false,
+  prevCustomerId,
+  nextCustomerId,
+  onNavigate
+}) => {
   const [formData, setFormData] = useState<Customer>(customer);
   const [memoInput, setMemoInput] = useState('');
   const [showOriginalModal, setShowOriginalModal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [addingMemo, setAddingMemo] = useState(false);
+  const [selectedDuplicate, setSelectedDuplicate] = useState<Customer | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
+
+  useEffect(() => {
+    setFormData(customer);
+    setIsEditing(false);
+    setSelectedDuplicate(null);
+  }, [customer]);
+
+  // 신규 미처리 고객 판별 (랜딩페이지에서 막 접수된 상태)
+  const isUnprocessedCustomer = (c: Customer): boolean => {
+    return (
+      c.neededAmount === 0 &&
+      c.creditScore === 0 &&
+      c.existingLoanAmount === 0 &&
+      (c.name === '고객' || c.name === '-' || c.name === '')
+    );
+  };
+
+  const handleOpenDuplicate = (dup: Customer) => {
+    setSelectedDuplicate(dup);
+    setShowOriginalModal(true);
+  };
 
   const handleChange = (field: keyof Customer, value: any) => {
     setFormData(prev => ({ ...prev, [field]: value }));
   };
 
+  const describeChange = (label: string, oldVal: boolean, newVal: boolean) => {
+    if (oldVal === newVal) return null;
+    const from = oldVal ? '있음' : '없음';
+    const to = newVal ? '있음' : '없음';
+    return `${label} 상태 변경: ${from} ➔ ${to}`;
+  };
+
+  const getChangeDetail = (oldData: Customer, newData: Customer) => {
+    const changes: string[] = [];
+    if (oldData.category !== newData.category) changes.push(`분류: ${oldData.category} ➔ ${newData.category}`);
+    if (oldData.status !== newData.status) changes.push(`상태: ${oldData.status} ➔ ${newData.status}`);
+    if (oldData.assignedTeamId !== newData.assignedTeamId) changes.push(`팀 변경`);
+    if (oldData.assignedMemberId !== newData.assignedMemberId) changes.push(`담당자 변경`);
+    if (oldData.name !== newData.name) changes.push(`이름: ${oldData.name} ➔ ${newData.name}`);
+    if (oldData.phone !== newData.phone) changes.push(`연락처 변경`);
+
+    if (oldData.salary !== newData.salary)
+      changes.push(`급여: ${formatNumber(oldData.salary)} ➔ ${formatNumber(newData.salary)}`);
+    if (oldData.existingLoanAmount !== newData.existingLoanAmount)
+      changes.push(`기대출액: ${formatNumber(oldData.existingLoanAmount)} ➔ ${formatNumber(newData.existingLoanAmount)}`);
+    if (oldData.neededAmount !== newData.neededAmount)
+      changes.push(`필요자금: ${formatNumber(oldData.neededAmount)} ➔ ${formatNumber(newData.neededAmount)}`);
+
+    const overdue = describeChange('연체', oldData.hasOverdue, newData.hasOverdue);
+    if (overdue) changes.push(overdue);
+    const license = describeChange('면허', oldData.hasLicense, newData.hasLicense);
+    if (license) changes.push(license);
+    const insurance = describeChange('4대보험', oldData.hasInsurance, newData.hasInsurance);
+    if (insurance) changes.push(insurance);
+    const card = describeChange('신용카드', oldData.hasCreditCard, newData.hasCreditCard);
+    if (card) changes.push(card);
+
+    return changes.length > 0 ? changes.join(', ') : '정보 수정됨';
+  };
+
   const handleSave = async () => {
     setSaving(true);
     try {
+      const changeDetail = getChangeDetail(customer, formData);
       const updated = {
         ...formData,
         updatedAt: new Date().toISOString(),
@@ -33,7 +108,7 @@ const CustomerDetail: React.FC<CustomerDetailProps> = ({ customer, customers, te
             id: Date.now().toString(),
             date: new Date().toISOString(),
             action: '수정',
-            detail: '정보 수정됨',
+            detail: changeDetail,
             agentName: 'Admin'
           },
           ...formData.history
@@ -41,7 +116,8 @@ const CustomerDetail: React.FC<CustomerDetailProps> = ({ customer, customers, te
       };
       await onUpdate(updated);
       setFormData(updated);
-      alert('저장되었습니다.');
+      setIsEditing(false);
+      // onBack(); // Keep modal open after save
     } catch (err) {
       alert('저장 중 오류가 발생했습니다.');
       console.error('Save error:', err);
@@ -60,10 +136,7 @@ const CustomerDetail: React.FC<CustomerDetailProps> = ({ customer, customers, te
         content: memoInput,
         author: '나'
       };
-      const updatedFormData = {
-        ...formData,
-        memos: [newMemo, ...formData.memos]
-      };
+      const updatedFormData = { ...formData, memos: [newMemo, ...formData.memos] };
       await onUpdate(updatedFormData);
       setFormData(updatedFormData);
       setMemoInput('');
@@ -79,276 +152,383 @@ const CustomerDetail: React.FC<CustomerDetailProps> = ({ customer, customers, te
     ? customers.find(c => c.id === customer.originalId)
     : null;
 
+  const handlePhoneChange = (v: string) => {
+    const numbers = v.replace(/[^0-9]/g, '');
+    let formatted = numbers;
+    if (numbers.length > 3 && numbers.length <= 7) {
+      formatted = `${numbers.slice(0, 3)}-${numbers.slice(3)}`;
+    } else if (numbers.length > 7) {
+      formatted = `${numbers.slice(0, 3)}-${numbers.slice(3, 7)}-${numbers.slice(7, 11)}`;
+    }
+    handleChange('phone', formatted);
+  };
+
+
   return (
     <div className="flex flex-col h-full bg-white relative">
-      {/* Detail Header */}
       <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-gray-50">
         <div className="flex items-center gap-4">
-          <button onClick={onBack} className="p-2 hover:bg-gray-200 rounded-full">
-            <ArrowLeft size={20} />
-          </button>
+          {!isModal && (
+            <button onClick={onBack} className="p-2 hover:bg-gray-200 rounded-full">
+              <ArrowLeft size={20} />
+            </button>
+          )}
           <div>
             <div className="flex items-center gap-3">
+              {isModal && onNavigate && prevCustomerId && (
+                <button onClick={() => onNavigate(prevCustomerId)} className="p-1 hover:bg-gray-200 rounded text-gray-500" title="이전 고객">
+                  <ChevronLeft size={20} />
+                </button>
+              )}
               <h1 className="text-2xl font-bold text-slate-900">{formData.name}</h1>
-              <span className={`text-xs px-2 py-0.5 rounded border ${CATEGORY_COLORS[formData.category]}`}>{formData.category}</span>
-              <span className={`text-xs px-2 py-0.5 rounded font-semibold ${STATUS_COLORS[formData.status]}`}>{formData.status}</span>
+              {isModal && onNavigate && nextCustomerId && (
+                <button onClick={() => onNavigate(nextCustomerId)} className="p-1 hover:bg-gray-200 rounded text-gray-500" title="다음 고객">
+                  <ChevronRight size={20} />
+                </button>
+              )}
+              <div className="flex gap-2 ml-2">
+                <span className={`text-xs px-2 py-0.5 rounded border ${CATEGORY_COLORS[formData.category]}`}>{formData.category}</span>
+                <span className={`text-xs px-2 py-0.5 rounded font-semibold ${STATUS_COLORS[formData.status]}`}>{formData.status}</span>
+              </div>
             </div>
-            <div className="text-xs text-gray-500 mt-1 flex gap-4">
-               <span>ID: {formData.id}</span>
-               <span>접수: {new Date(formData.createdAt).toLocaleString()}</span>
+            <div className="text-xs text-gray-500 mt-1 ml-1">
+              접수: {new Date(formData.createdAt).toLocaleString()}
             </div>
           </div>
         </div>
         <div className="flex gap-2">
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            className="flex items-center gap-2 bg-primary text-white px-4 py-2 rounded hover:bg-blue-700 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {saving ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
-            {saving ? '저장 중...' : '저장'}
-          </button>
-        </div>
-      </div>
-
-      {/* Duplicate Alert */}
-      {formData.isDuplicate && (
-        <div className="bg-red-50 border-b border-red-200 px-6 py-2 flex items-center gap-3">
-          <AlertTriangle className="text-red-600" size={18} />
-          <span className="text-sm text-red-700 font-medium">중복 고객입니다! (원문 ID: {formData.originalId})</span>
-          {originalCustomer && (
-            <button
-              onClick={() => setShowOriginalModal(true)}
-              className="text-xs bg-white border border-red-300 text-red-600 px-2 py-1 rounded hover:bg-red-100 flex items-center gap-1"
-            >
-              <ExternalLink size={12} /> 이전 상담 내역 보기
+          {!isEditing ? (
+            <button onClick={() => setIsEditing(true)} className="flex items-center gap-2 bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded hover:bg-gray-50 font-medium transition-colors">
+              <Edit2 size={16} /> 수정
             </button>
+          ) : (
+            <>
+              <button onClick={() => { setFormData(customer); setIsEditing(false); }} className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded">취소</button>
+              <button onClick={handleSave} disabled={saving} className="flex items-center gap-2 bg-primary text-white px-4 py-2 rounded hover:bg-blue-700 font-medium disabled:opacity-50 disabled:cursor-not-allowed">
+                {saving ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />} {saving ? '저장 중...' : '저장'}
+              </button>
+            </>
+          )}
+          {isModal && (
+            <button onClick={onBack} className="ml-2 p-2 text-gray-400 hover:bg-gray-200 rounded-full"><X size={24} /></button>
           )}
         </div>
-      )}
-
-      {/* Main Content Layout */}
-      <div className="flex-1 p-6 grid grid-cols-12 gap-6 overflow-y-auto custom-scrollbar">
-
-        {/* Left Column: Form Inputs (Col 8) */}
-        <div className="col-span-8 space-y-6">
-
-          {/* Section 1: Classification & Assignment */}
-          <div className="bg-white border rounded-lg p-4 shadow-sm">
-             <h3 className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-4 border-b pb-2">기본 분류 및 담당</h3>
-             <div className="grid grid-cols-4 gap-4">
-                <SelectField label="분류" value={formData.category} onChange={(v) => handleChange('category', v)} options={Object.values(CustomerCategory)} />
-                <SelectField label="상태" value={formData.status} onChange={(v) => handleChange('status', v)} options={Object.values(CustomerStatus)} />
-                <div className="flex flex-col gap-1">
-                   <label className="text-xs font-semibold text-gray-500">팀 배정</label>
-                   <select
-                      value={formData.assignedTeamId || ''}
-                      onChange={(e) => handleChange('assignedTeamId', e.target.value)}
-                      className="border rounded p-2 text-sm focus:ring-2 focus:ring-blue-200 outline-none"
-                   >
-                     <option value="">미배정</option>
-                     {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-                   </select>
-                </div>
-                <div className="flex flex-col gap-1">
-                   <label className="text-xs font-semibold text-gray-500">담당자</label>
-                   <select
-                      value={formData.assignedMemberId || ''}
-                      onChange={(e) => handleChange('assignedMemberId', e.target.value)}
-                      className="border rounded p-2 text-sm focus:ring-2 focus:ring-blue-200 outline-none"
-                   >
-                     <option value="">미배정</option>
-                     {teams.find(t => t.id === formData.assignedTeamId)?.members.map(m => (
-                       <option key={m.id} value={m.id}>{m.name} ({m.role})</option>
-                     ))}
-                   </select>
-                </div>
-             </div>
+      </div>
+      {/* Duplicate Warning Section */}
+      {customers.filter(c => c.phone === formData.phone && c.id !== formData.id).length > 0 && (
+        <div className="bg-red-50 border-b border-red-200 px-6 py-3 flex flex-col gap-2">
+          <div className="flex items-center gap-2 text-red-700">
+            <AlertTriangle size={18} />
+            <span className="font-bold text-sm">중복 접수된 고객입니다!</span>
+            <span className="text-xs text-red-500">
+              (총 {customers.filter(c => c.phone === formData.phone && c.id !== formData.id).length}건의 이전 이력이 존재합니다)
+            </span>
           </div>
-
-          {/* Section 2: Personal Info */}
-          <div className="bg-white border rounded-lg p-4 shadow-sm">
-            <h3 className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-4 border-b pb-2">인적 사항</h3>
-            <div className="grid grid-cols-4 gap-4">
-              <TextField label="이름" value={formData.name} onChange={(v) => handleChange('name', v)} />
-              <TextField label="생년월일" value={formData.birthDate} onChange={(v) => handleChange('birthDate', v)} placeholder="YYYYMMDD" />
-              <TextField label="휴대폰" value={formData.phone} onChange={(v) => {
-                  let val = v.replace(/[^0-9]/g, '');
-                  if(val.length > 3 && val.length <= 7) val = val.slice(0,3)+'-'+val.slice(3);
-                  else if(val.length > 7) val = val.slice(0,3)+'-'+val.slice(3,7)+'-'+val.slice(7,11);
-                  handleChange('phone', val);
-              }} />
-              <TextField label="직업" value={formData.jobTitle} onChange={(v) => handleChange('jobTitle', v)} />
-              <div className="col-span-2">
-                 <TextField label="주소" value={formData.address} onChange={(v) => handleChange('address', v)} />
-              </div>
-              <TextField label="급여 (원)" value={formData.salary.toString()} onChange={(v) => handleChange('salary', Number(v) || 0)} />
-              <TextField label="재직기간" value={formData.employmentTenure} onChange={(v) => handleChange('employmentTenure', v)} />
-            </div>
-
-            <div className="grid grid-cols-4 gap-4 mt-4 bg-gray-50 p-3 rounded">
-                <CheckboxField label="연체 유무" checked={formData.hasOverdue} onChange={(v) => handleChange('hasOverdue', v)} />
-                <CheckboxField label="면허증 유무" checked={formData.hasLicense} onChange={(v) => handleChange('hasLicense', v)} />
-                <CheckboxField label="4대보험" checked={formData.hasInsurance} onChange={(v) => handleChange('hasInsurance', v)} />
-                <CheckboxField label="신용카드" checked={formData.hasCreditCard} onChange={(v) => handleChange('hasCreditCard', v)} />
-            </div>
+          <div className="flex flex-col gap-1 pl-6">
+            {customers
+              .filter(c => c.phone === formData.phone && c.id !== formData.id)
+              .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+              .map(dup => (
+                <div key={dup.id} className="flex items-center justify-between w-1/2 bg-white/50 px-3 py-1.5 rounded text-xs text-gray-700 border border-red-100/50 hover:bg-white transition-colors">
+                  <span className="font-mono text-gray-500">{new Date(dup.createdAt).toLocaleDateString()}</span>
+                  <span className={`px-1.5 py-0.5 rounded text-[10px] ${STATUS_COLORS[dup.status]}`}>{dup.status}</span>
+                  <span className="font-semibold">{teams.flatMap(t => t.members).find(m => m.id === dup.assignedMemberId)?.name || '미배정'}</span>
+                  <span className="text-gray-400">|</span>
+                  <span className="text-gray-600 truncate max-w-[200px]">
+                    {dup.memos?.[0]?.content || '메모 없음'}
+                  </span>
+                  <button
+                    onClick={() => onNavigate?.(dup.id)}
+                    className="flex items-center gap-1 text-blue-600 hover:text-blue-800 font-medium ml-2"
+                  >
+                    이전 상담 보기 <ChevronRight size={12} />
+                  </button>
+                </div>
+              ))}
           </div>
-
-           {/* Section 3: Financial Info */}
-           <div className="bg-white border rounded-lg p-4 shadow-sm">
-            <h3 className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-4 border-b pb-2">대출 요청 정보</h3>
-            <div className="grid grid-cols-4 gap-4">
-               <TextField label="기대출액 (원)" value={formData.existingLoanAmount.toString()} onChange={(v) => handleChange('existingLoanAmount', Number(v))} />
-               <TextField label="신용점수" value={formData.creditScore.toString()} onChange={(v) => handleChange('creditScore', Number(v))} />
-               <TextField label="필요자금 (원)" value={formData.neededAmount.toString()} onChange={(v) => handleChange('neededAmount', Number(v))} className="text-blue-600 font-bold" />
-               <TextField label="자금용도" value={formData.loanPurpose} onChange={(v) => handleChange('loanPurpose', v)} />
-            </div>
-           </div>
         </div>
-
-        {/* Right Column: History & Memos (Col 4) */}
+      )}
+      <div className="flex-1 p-4 grid grid-cols-12 gap-4 overflow-y-auto custom-scrollbar">
+        <div className="col-span-8 space-y-4">
+          <div className="bg-white border rounded-lg p-3 shadow-sm">
+            <h3 className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-2 border-b pb-2">기본 분류 및 담당</h3>
+            <div className="grid grid-cols-4 gap-4">
+              <SelectField label="분류" value={formData.category} onChange={(v) => handleChange('category', v)} options={Object.values(CustomerCategory)} isEditing={isEditing} />
+              <SelectField label="상태" value={isUnprocessedCustomer(formData) ? '' : formData.status} onChange={(v) => handleChange('status', v as CustomerStatus)} options={Object.values(CustomerStatus)} isEditing={isEditing} allowEmpty={isUnprocessedCustomer(formData)} emptyLabel="-" />
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-semibold text-gray-500">팀 배정</label>
+                {isEditing ? (
+                  <select value={formData.assignedTeamId || ''} onChange={(e) => handleChange('assignedTeamId', e.target.value)} className="border border-gray-300 rounded p-2 text-sm focus:ring-2 focus:ring-blue-200 outline-none">
+                    <option value="">미배정</option>
+                    {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  </select>
+                ) : (
+                  <div className="bg-gray-50 rounded px-3 py-2 text-sm text-gray-700">{teams.find(t => t.id === formData.assignedTeamId)?.name || '미배정'}</div>
+                )}
+              </div>
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-semibold text-gray-500">담당자</label>
+                {isEditing ? (
+                  <select value={formData.assignedMemberId || ''} onChange={(e) => handleChange('assignedMemberId', e.target.value)} className="border border-gray-300 rounded p-2 text-sm focus:ring-2 focus:ring-blue-200 outline-none">
+                    <option value="">미배정</option>
+                    {teams.find(t => t.id === formData.assignedTeamId)?.members.map(m => (<option key={m.id} value={m.id}>{m.name} ({m.role})</option>))}
+                  </select>
+                ) : (
+                  <div className="bg-gray-50 rounded px-3 py-2 text-sm text-gray-700">{teams.flatMap(t => t.members).find(m => m.id === formData.assignedMemberId)?.name || '미배정'}</div>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="bg-white border rounded-lg p-3 shadow-sm">
+            <h3 className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-2 border-b pb-2">인적 사항</h3>
+            <div className="grid grid-cols-4 gap-4">
+              <TextField label="이름" value={formData.name} onChange={(v) => handleChange('name', v)} isEditing={isEditing} />
+              <TextField label="생년월일" value={formData.birthDate} onChange={(v) => handleChange('birthDate', v)} placeholder="YYYYMMDD" isEditing={isEditing} />
+              <TextField label="휴대폰" value={formData.phone} onChange={handlePhoneChange} isEditing={isEditing} />
+              <TextField label="직업" value={formData.jobTitle} onChange={(v) => handleChange('jobTitle', v)} isEditing={isEditing} />
+              <div className="col-span-2"><TextField label="주소" value={formData.address} onChange={(v) => handleChange('address', v)} isEditing={isEditing} /></div>
+              <CurrencyTextField label="급여" value={formData.salary} onChange={(v: number) => handleChange('salary', v)} isEditing={isEditing} />
+              <TextField label="재직기간" value={formData.employmentTenure} onChange={(v) => handleChange('employmentTenure', v)} isEditing={isEditing} />
+            </div>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-3 mt-4 bg-gray-50 p-3 rounded">
+              <ToggleSwitch label="연체" checked={formData.hasOverdue} onChange={(v: boolean) => handleChange('hasOverdue', v)} isEditing={isEditing} textOn="연체 중" textOff="연체 없음" />
+              <ToggleSwitch label="면허증" checked={formData.hasLicense} onChange={(v: boolean) => handleChange('hasLicense', v)} isEditing={isEditing} textOn="면허 소지" textOff="면허 미소지" />
+              <ToggleSwitch label="4대보험" checked={formData.hasInsurance} onChange={(v: boolean) => handleChange('hasInsurance', v)} isEditing={isEditing} textOn="4대보험 가입" textOff="4대보험 미가입" />
+              <ToggleSwitch label="신용카드" checked={formData.hasCreditCard} onChange={(v: boolean) => handleChange('hasCreditCard', v)} isEditing={isEditing} textOn="신용카드 보유" textOff="신용카드 미보유" />
+            </div>
+          </div>
+          <div className="bg-white border rounded-lg p-3 shadow-sm">
+            <h3 className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-2 border-b pb-2">대출 요청 정보</h3>
+            <div className="grid grid-cols-4 gap-4">
+              <CurrencyTextField label="기대출액" value={formData.existingLoanAmount} onChange={(v: number) => handleChange('existingLoanAmount', v)} isEditing={isEditing} />
+              <TextField label="신용점수" value={formData.creditScore} onChange={(v) => handleChange('creditScore', Number(v))} type="number" isEditing={isEditing} alignRight suffix="점" />
+              <CurrencyTextField label="필요자금" value={formData.neededAmount} onChange={(v: number) => handleChange('neededAmount', v)} isEditing={isEditing} className="text-blue-600 font-bold" />
+              <TextField label="자금용도" value={formData.loanPurpose} onChange={(v) => handleChange('loanPurpose', v)} isEditing={isEditing} />
+            </div>
+          </div>
+        </div>
         <div className="col-span-4 flex flex-col gap-4 h-full">
-
-            {/* Memo Section */}
-            <div className="bg-white border rounded-lg shadow-sm flex flex-col flex-1 max-h-[50%]">
-                <div className="p-3 border-b bg-gray-50 flex items-center justify-between">
-                    <h3 className="font-bold text-gray-700 flex items-center gap-2"><StickyNote size={16}/> 메모</h3>
+          <div className="bg-white border rounded-lg shadow-sm flex flex-col flex-1 max-h-[50%]">
+            <div className="p-3 border-b bg-gray-50 flex items-center justify-between"><h3 className="font-bold text-gray-700 flex items-center gap-2"><StickyNote size={16} /> 메모</h3></div>
+            <div className="flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar">
+              {formData.memos.map(memo => (
+                <div key={memo.id} className="bg-yellow-50 p-3 rounded border border-yellow-100 text-sm">
+                  <p className="whitespace-pre-wrap text-slate-700">{memo.content}</p>
+                  <div className="flex justify-between mt-2 text-xs text-yellow-600"><span>{memo.author}</span><span>{new Date(memo.date).toLocaleString()}</span></div>
                 </div>
-                <div className="flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar">
-                    {formData.memos.length === 0 && <p className="text-gray-400 text-center text-sm py-4">등록된 메모가 없습니다.</p>}
-                    {formData.memos.map(memo => (
-                        <div key={memo.id} className="bg-yellow-50 p-3 rounded border border-yellow-100 text-sm">
-                            <p className="whitespace-pre-wrap text-slate-700">{memo.content}</p>
-                            <div className="flex justify-between mt-2 text-xs text-yellow-600">
-                                <span>{memo.author}</span>
-                                <span>{new Date(memo.date).toLocaleString()}</span>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-                <div className="p-3 border-t">
-                    <textarea
-                        className="w-full border rounded p-2 text-sm resize-none focus:outline-blue-500"
-                        rows={3}
-                        placeholder="메모 입력..."
-                        value={memoInput}
-                        onChange={(e) => setMemoInput(e.target.value)}
-                        onKeyDown={(e) => { if(e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addMemo(); }}}
-                        disabled={addingMemo}
-                    />
-                    <button
-                      onClick={addMemo}
-                      disabled={addingMemo || !memoInput.trim()}
-                      className="w-full mt-2 bg-slate-700 text-white text-sm py-1 rounded hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                    >
-                      {addingMemo && <Loader2 size={14} className="animate-spin" />}
-                      {addingMemo ? '등록 중...' : '등록'}
-                    </button>
-                </div>
+              ))}
+              {formData.memos.length === 0 && <p className="text-gray-400 text-center text-sm py-4">등록된 메모가 없습니다.</p>}
             </div>
-
-            {/* History Section */}
-            <div className="bg-white border rounded-lg shadow-sm flex flex-col flex-1 max-h-[50%]">
-                <div className="p-3 border-b bg-gray-50">
-                    <h3 className="font-bold text-gray-700 flex items-center gap-2"><Clock size={16}/> 변경 이력</h3>
-                </div>
-                <div className="flex-1 overflow-y-auto p-3 space-y-3 custom-scrollbar">
-                    {formData.history.map(log => (
-                        <div key={log.id} className="flex gap-3 text-sm">
-                            <div className="flex flex-col items-center min-w-[3rem]">
-                                <div className="w-2 h-2 rounded-full bg-gray-300 mt-1.5"></div>
-                                <div className="w-px h-full bg-gray-200 my-1"></div>
-                            </div>
-                            <div className="pb-2">
-                                <p className="font-medium text-slate-800">{log.action}</p>
-                                <p className="text-slate-600 text-xs">{log.detail}</p>
-                                <div className="text-xs text-gray-400 mt-1">
-                                    {new Date(log.date).toLocaleString()} by {log.agentName}
-                                </div>
-                            </div>
-                        </div>
-                    ))}
-                </div>
+            <div className="p-3 border-t">
+              <textarea className="w-full border rounded p-2 text-sm resize-none focus:outline-blue-500" rows={3} placeholder="메모 입력..." value={memoInput} onChange={(e) => setMemoInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addMemo(); } }} disabled={addingMemo} />
+              <button onClick={addMemo} disabled={addingMemo || !memoInput.trim()} className="w-full mt-2 bg-slate-700 text-white text-sm py-1 rounded hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2">
+                {addingMemo && <Loader2 size={14} className="animate-spin" />} {addingMemo ? '등록 중...' : '등록'}
+              </button>
             </div>
+          </div>
+          <div className="bg-white border rounded-lg shadow-sm flex flex-col flex-1 max-h-[50%]">
+            <div className="p-3 border-b bg-gray-50"><h3 className="font-bold text-gray-700 flex items-center gap-2"><Clock size={16} /> 변경 이력</h3></div>
+            <div className="flex-1 overflow-y-auto p-3 space-y-3 custom-scrollbar">
+              {formData.history.map(log => (
+                <div key={log.id} className="flex gap-3 text-sm">
+                  <div className="flex flex-col items-center min-w-[3rem]">
+                    <div className="w-2 h-2 rounded-full bg-gray-300 mt-1.5"></div><div className="w-px h-full bg-gray-200 my-1"></div>
+                  </div>
+                  <div className="pb-2">
+                    <p className="font-bold text-slate-700 text-xs mb-0.5">{log.action}</p>
+                    <p className="text-slate-600 text-xs leading-relaxed">{log.detail}</p>
+                    <div className="text-[10px] text-gray-400 mt-1">{new Date(log.date).toLocaleString()} by {log.agentName}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
-
-      {/* Duplicate Original Modal */}
-      {showOriginalModal && originalCustomer && (
-        <div className="fixed inset-0 bg-black/50 z-[100] flex items-center justify-center">
-            <div className="bg-white w-[800px] h-[600px] rounded-lg shadow-2xl overflow-hidden flex flex-col">
-                <div className="bg-slate-800 text-white p-4 flex justify-between items-center">
-                    <h3 className="font-bold text-lg">이전 상담 내역 (원본: {originalCustomer.name})</h3>
-                    <button onClick={() => setShowOriginalModal(false)}><ExternalLink size={20} className="rotate-180"/></button>
-                </div>
-                <div className="p-6 overflow-y-auto flex-1 bg-gray-50">
-                    <div className="bg-white p-4 rounded border shadow-sm mb-4">
-                        <h4 className="font-bold mb-2">기본 정보</h4>
-                        <div className="grid grid-cols-2 gap-4 text-sm">
-                            <p><span className="text-gray-500">전화번호:</span> {originalCustomer.phone}</p>
-                            <p><span className="text-gray-500">상태:</span> {originalCustomer.status}</p>
-                            <p><span className="text-gray-500">담당자:</span> {teams.flatMap(t=>t.members).find(m=>m.id===originalCustomer.assignedMemberId)?.name || '미배정'}</p>
-                        </div>
-                    </div>
-                    <div className="space-y-2">
-                        <h4 className="font-bold">메모 기록</h4>
-                        {originalCustomer.memos.map(m => (
-                             <div key={m.id} className="bg-white p-3 rounded border text-sm">
-                                {m.content}
-                                <div className="text-xs text-gray-400 mt-1">{m.date}</div>
-                             </div>
-                        ))}
-                    </div>
-                </div>
-                <div className="p-4 border-t bg-white flex justify-end">
-                    <button onClick={() => setShowOriginalModal(false)} className="px-4 py-2 bg-gray-200 rounded text-gray-700">닫기</button>
-                </div>
+      {showOriginalModal && selectedDuplicate && (
+        <div className="fixed inset-0 bg-black/50 z-[100] flex items-center justify-center backdrop-blur-sm">
+          <div className="bg-white w-[800px] h-[700px] rounded-lg shadow-2xl overflow-hidden flex flex-col">
+            <div className="bg-slate-800 text-white p-4 flex justify-between items-center">
+              <div>
+                <h3 className="font-bold text-lg">이전 상담 내역 상세</h3>
+                <p className="text-xs text-slate-400">접수일: {new Date(selectedDuplicate.createdAt).toLocaleString()} | 담당: {teams.flatMap(t => t.members).find(m => m.id === selectedDuplicate.assignedMemberId)?.name || '미배정'}</p>
+              </div>
+              <button onClick={() => setShowOriginalModal(false)} className="hover:bg-white/10 p-1 rounded transition-colors"><X size={20} /></button>
             </div>
+
+            <div className="flex-1 overflow-y-auto bg-gray-50 p-6 custom-scrollbar">
+              {/* Status Banner */}
+              <div className="bg-white p-5 rounded-lg border shadow-sm mb-6 flex items-center justify-between">
+                <div>
+                  <h4 className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-1">상담 당시 상태</h4>
+                  <span className={`text-lg font-bold px-3 py-1 rounded ${STATUS_COLORS[selectedDuplicate.status]}`}>{selectedDuplicate.status}</span>
+                </div>
+                <div className="text-right">
+                  <h4 className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-1">상담 결과 분류</h4>
+                  <span className={`text-lg font-bold px-3 py-1 rounded border ${CATEGORY_COLORS[selectedDuplicate.category]}`}>{selectedDuplicate.category}</span>
+                </div>
+              </div>
+
+              {/* Memo History */}
+              <div className="space-y-4">
+                <h4 className="font-bold text-gray-800 flex items-center gap-2 text-sm uppercase tracking-wide">
+                  <StickyNote size={16} /> 상담 메모 기록
+                </h4>
+                {selectedDuplicate.memos.length > 0 ? (
+                  <div className="space-y-3">
+                    {selectedDuplicate.memos.map(m => (
+                      <div key={m.id} className="bg-yellow-50 p-4 rounded-lg border border-yellow-100 shadow-sm relative">
+                        <div className="absolute top-4 right-4 text-xs text-gray-400">{new Date(m.date).toLocaleString()}</div>
+                        <p className="font-bold text-sm text-yellow-800 mb-1">{m.author}</p>
+                        <p className="text-slate-700 text-sm whitespace-pre-wrap leading-relaxed">{m.content}</p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-8 bg-white rounded border border-dashed text-gray-400 text-sm">기록된 상담 메모가 없습니다.</div>
+                )}
+              </div>
+
+              {/* Action History */}
+              <div className="space-y-4 mt-8">
+                <h4 className="font-bold text-gray-800 flex items-center gap-2 text-sm uppercase tracking-wide">
+                  <Clock size={16} /> 변경 이력
+                </h4>
+                <div className="bg-white rounded-lg border p-4 shadow-sm">
+                  {selectedDuplicate.history.length > 0 ? (
+                    <div className="space-y-4">
+                      {selectedDuplicate.history.map((log, idx) => (
+                        <div key={log.id} className="flex gap-4 text-sm">
+                          <div className="flex flex-col items-center">
+                            <div className={`w-2 h-2 rounded-full ${idx === 0 ? 'bg-blue-500' : 'bg-gray-300'} mt-1.5`}></div>
+                            {idx !== selectedDuplicate.history.length - 1 && <div className="w-px h-full bg-gray-100 my-1"></div>}
+                          </div>
+                          <div>
+                            <p className="font-bold text-slate-700">{log.action}</p>
+                            <p className="text-slate-600 mt-0.5">{log.detail}</p>
+                            <div className="text-xs text-gray-400 mt-1">{new Date(log.date).toLocaleString()} - {log.agentName}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-center py-4 text-gray-400 text-sm">변경 이력이 없습니다.</div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="p-4 border-t bg-white flex justify-end gap-2">
+              <button onClick={() => setShowOriginalModal(false)} className="px-5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium transition-colors">닫기</button>
+            </div>
+          </div>
         </div>
       )}
     </div>
   );
 };
 
-// UI Components
-const TextField = ({ label, value, onChange, placeholder, className }: any) => (
+const TextField = ({ label, value, onChange, placeholder, className, isEditing, type = 'text', alignRight = false, suffix }: any) => (
   <div className="flex flex-col gap-1">
     <label className="text-xs font-semibold text-gray-500">{label}</label>
-    <input
-      type="text"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      className={`border rounded p-2 text-sm focus:ring-2 focus:ring-blue-200 outline-none transition-all ${className}`}
-    />
+    {isEditing ? (
+      <div className="relative">
+        <input type={type} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={`w-full border border-gray-300 rounded p-2 text-sm focus:ring-2 focus:ring-blue-200 outline-none transition-all ${alignRight ? 'text-right pr-8' : ''} ${className}`} />
+        {suffix && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-gray-500 select-none pointer-events-none">{suffix}</span>}
+      </div>
+    ) : (
+      <div className={`bg-gray-100/80 rounded px-3 py-2 text-sm text-gray-700 min-h-[38px] flex items-center ${alignRight ? 'justify-end' : ''} ${className}`}>
+        {type === 'number' || (!isNaN(Number(value)) && suffix) ? formatNumber(Number(value)) : value}
+        {suffix && <span className="text-gray-500 ml-1">{suffix}</span>}
+      </div>
+    )}
   </div>
 );
 
-const SelectField = ({ label, value, onChange, options }: any) => (
+const SelectField = ({ label, value, onChange, options, isEditing, allowEmpty = false, emptyLabel = '-' }: any) => (
   <div className="flex flex-col gap-1">
     <label className="text-xs font-semibold text-gray-500">{label}</label>
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className="border rounded p-2 text-sm focus:ring-2 focus:ring-blue-200 outline-none"
-    >
-      {options.map((opt: string) => (
-        <option key={opt} value={opt}>{opt}</option>
-      ))}
-    </select>
+    {isEditing ? (
+      <select value={value || ''} onChange={(e) => onChange(e.target.value)} className="border border-gray-300 rounded p-2 text-sm focus:ring-2 focus:ring-blue-200 outline-none">
+        {allowEmpty && <option value="">{emptyLabel}</option>}
+        {options.map((opt: string) => <option key={opt} value={opt}>{opt}</option>)}
+      </select>
+    ) : (
+      <div className="bg-gray-100/80 rounded px-3 py-2 text-sm text-gray-700">{value || emptyLabel}</div>
+    )}
   </div>
 );
 
-const CheckboxField = ({ label, checked, onChange }: any) => (
-  <label className="flex items-center gap-2 cursor-pointer hover:bg-white p-2 rounded transition-colors">
-    <input
-      type="checkbox"
-      checked={checked}
-      onChange={(e) => onChange(e.target.checked)}
-      className="w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500"
-    />
-    <span className="text-sm font-medium text-slate-700">{label}</span>
-  </label>
-);
+const CurrencyTextField = ({ label, value, onChange, isEditing, className }: any) => {
+  // value is expected to be in Won (e.g. 10,000,000)
+  // Display value should be in Man-won (e.g. 1,000)
+  const displayValue = value ? Math.floor(value / 10000) : 0;
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const rawVal = e.target.value.replace(/[^0-9]/g, '');
+    const numVal = Number(rawVal);
+    // Convert Man-won input back to Won for storage
+    const realVal = numVal * 10000;
+    onChange(realVal);
+  };
+
+  return (
+    <div className="flex flex-col gap-1">
+      <label className="text-xs font-semibold text-gray-500">{label}</label>
+      {isEditing ? (
+        <div className="relative">
+          <input
+            type="text"
+            value={displayValue > 0 ? displayValue.toLocaleString() : ''}
+            onChange={handleInputChange}
+            className={`w-full border border-gray-300 rounded p-2 text-sm focus:ring-2 focus:ring-blue-200 outline-none transition-all text-right pr-12 ${className}`}
+            placeholder="0"
+          />
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-gray-500 select-none pointer-events-none">만원</span>
+        </div>
+      ) : (
+        <div className={`bg-gray-100/80 rounded px-3 py-2 text-sm text-gray-700 min-h-[38px] flex items-center justify-end ${className}`}>
+          {displayValue.toLocaleString()}
+          <span className="text-gray-500 ml-1">만원</span>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const ToggleSwitch = ({ label, checked, onChange, isEditing, textOn, textOff }: any) => {
+  const handleToggle = (newVal: boolean) => {
+    if (!isEditing) {
+      alert('수정 모드에서만 변경할 수 있습니다.');
+      return;
+    }
+    onChange(newVal);
+  };
+
+  return (
+    <div className="flex items-center gap-3 h-[42px] w-full">
+      <div className="flex items-center justify-between w-full bg-gray-50 border border-gray-200 rounded p-1 px-3">
+        <label className="text-xs font-semibold text-gray-500 shrink-0 mr-2">{label}</label>
+        <div className="flex bg-gray-200 rounded p-0.5 h-[26px] w-[120px]">
+          <button
+            type="button"
+            onClick={() => handleToggle(true)}
+            className={`flex-1 flex items-center justify-center text-[10px] font-bold rounded transition-all ${checked ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-400'}`}
+          >
+            있음
+          </button>
+          <div className="w-px bg-gray-300 my-0.5 mx-0.5"></div>
+          <button
+            type="button"
+            onClick={() => handleToggle(false)}
+            className={`flex-1 flex items-center justify-center text-[10px] font-bold rounded transition-all ${!checked ? 'bg-white text-gray-700 shadow-sm' : 'text-gray-400'}`}
+          >
+            없음
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 export default CustomerDetail;

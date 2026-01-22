@@ -21,8 +21,7 @@ const CustomerCategory = {
   New: '신규고객',
   Existing: '기존고객',
   Blacklist: '사고자(블랙)',
-  VIP: 'VIP',
-  Receipt: '접수'
+  VIP: 'VIP'
 };
 
 const CustomerStatus = {
