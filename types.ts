@@ -132,3 +132,42 @@ export interface UserColorSettings {
   createdAt?: string;
   updatedAt?: string;
 }
+
+// 사이트 브랜딩 설정
+export interface SiteBranding {
+  siteName: string;           // 헤더에 표시되는 사이트명
+  pageTitle: string;          // 브라우저 탭 제목
+  logoUrl: string | null;     // 로고 이미지 URL
+  faviconUrl: string | null;  // 파비콘 URL
+}
+
+// 공지사항 타입
+export type NoticePriority = 'normal' | 'important' | 'urgent';
+export type NoticeTargetType = 'all' | 'team' | 'role';
+
+export interface Notice {
+  id: string;
+  title: string;
+  content?: string;
+  priority: NoticePriority;
+  isPinned: boolean;
+  targetType: NoticeTargetType;
+  targetId?: string;       // team_id if targetType='team'
+  targetRole?: string;     // role if targetType='role'
+  expiresAt?: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  // 읽음 현황 (조회 시 조인)
+  readCount?: number;
+  totalTargetCount?: number;
+  isRead?: boolean;        // 현재 사용자가 읽었는지
+  authorName?: string;     // 작성자 이름 (조인)
+}
+
+export interface NoticeRead {
+  id: string;
+  noticeId: string;
+  memberId: string;
+  readAt: string;
+}
