@@ -155,6 +155,8 @@ export interface Notice {
   targetId?: string;       // team_id if targetType='team'
   targetRole?: string;     // role if targetType='role'
   expiresAt?: string;
+  expiresAtStart?: string; // optional start of validity period
+  expiresAtEnd?: string;   // optional end of validity period
   createdBy: string;
   createdAt: string;
   updatedAt: string;

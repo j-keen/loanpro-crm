@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { HashRouter as Router, Routes, Route, Link, useLocation, Navigate } from 'react-router-dom';
 import { LayoutDashboard, Users, Settings, Database, LogOut, Link2 } from 'lucide-react';
 import Dashboard from './components/Dashboard';
@@ -10,12 +10,14 @@ import LandingManagement from './components/LandingManagement';
 import Login from './components/Login';
 import LoadingSpinner from './components/ui/LoadingSpinner';
 import ErrorMessage from './components/ui/ErrorMessage';
+import Sidebar from './components/Sidebar';
 import { AuthProvider, useAuthContext } from './context/AuthContext';
 import { useCustomers } from './hooks/useCustomers';
 import { useTeams } from './hooks/useTeams';
 import { useLandingTemplates } from './hooks/useLandingTemplates';
 import { usePermissions } from './hooks/usePermissions';
-import { Customer, Team, TeamMember, CustomerStatus, LandingTemplate } from './types';
+import { useGlobalSettings } from './hooks/useGlobalSettings';
+import { Customer, Team, TeamMember, CustomerStatus, LandingTemplate, SiteBranding } from './types';
 
 const App: React.FC = () => {
   return (
@@ -112,8 +114,12 @@ const AuthenticatedApp: React.FC<AuthenticatedAppProps> = ({ userEmail, onSignOu
     updateTemplate,
     deleteTemplate,
   } = useLandingTemplates();
+  const {
+    branding,
+    loading: brandingLoading,
+  } = useGlobalSettings();
 
-  const loading = customersLoading || teamsLoading || templatesLoading;
+  const loading = customersLoading || teamsLoading || templatesLoading || brandingLoading;
   const error = customersError || teamsError || templatesError;
 
   if (loading) {
@@ -147,6 +153,7 @@ const AuthenticatedApp: React.FC<AuthenticatedAppProps> = ({ userEmail, onSignOu
       deleteMember={deleteMember}
       deleteTeam={deleteTeam}
       refreshTeams={refetchTeams}
+      refreshCustomers={refetchCustomers}
       bulkDeleteCustomers={bulkDeleteCustomers}
       bulkUpdateStatus={bulkUpdateStatus}
       bulkUpdateAssignee={bulkUpdateAssignee}
@@ -156,6 +163,7 @@ const AuthenticatedApp: React.FC<AuthenticatedAppProps> = ({ userEmail, onSignOu
       deleteTemplate={deleteTemplate}
       userEmail={userEmail}
       onSignOut={onSignOut}
+      branding={branding}
     />
   );
 };
@@ -172,6 +180,7 @@ interface AppLayoutProps {
   deleteMember: (memberId: string) => Promise<void>;
   deleteTeam: (teamId: string) => Promise<void>;
   refreshTeams: () => Promise<void>;
+  refreshCustomers: () => Promise<void>;
   bulkDeleteCustomers: (ids: string[]) => Promise<{ success: string[]; failed: Array<{ id: string; error: string }> }>;
   bulkUpdateStatus: (ids: string[], status: CustomerStatus) => Promise<{ success: string[]; failed: Array<{ id: string; error: string }> }>;
   bulkUpdateAssignee: (ids: string[], teamId: string | null, memberId?: string | null) => Promise<{ success: string[]; failed: Array<{ id: string; error: string }> }>;
@@ -181,12 +190,31 @@ interface AppLayoutProps {
   deleteTemplate: (id: string) => Promise<void>;
   userEmail: string;
   onSignOut: () => Promise<void>;
+  branding: SiteBranding;
 }
 
 const AppLayout: React.FC<AppLayoutProps> = ({
-  customers, teams, profile, updateCustomer, moveMember, addTeam, addMember, updateMember, deleteMember, deleteTeam, refreshTeams, bulkDeleteCustomers, bulkUpdateStatus, bulkUpdateAssignee, templates, addTemplate, updateTemplate, deleteTemplate, userEmail, onSignOut
+  customers, teams, profile, updateCustomer, moveMember, addTeam, addMember, updateMember, deleteMember, deleteTeam, refreshTeams, refreshCustomers, bulkDeleteCustomers, bulkUpdateStatus, bulkUpdateAssignee, templates, addTemplate, updateTemplate, deleteTemplate, userEmail, onSignOut, branding
 }) => {
   const location = useLocation();
+
+  // 동적 브라우저 탭 제목 설정
+  useEffect(() => {
+    document.title = branding.pageTitle || 'LoanPro CRM';
+  }, [branding.pageTitle]);
+
+  // 동적 파비콘 설정
+  useEffect(() => {
+    if (branding.faviconUrl) {
+      let link = document.querySelector("link[rel='icon']") as HTMLLinkElement;
+      if (!link) {
+        link = document.createElement('link');
+        link.rel = 'icon';
+        document.head.appendChild(link);
+      }
+      link.href = branding.faviconUrl;
+    }
+  }, [branding.faviconUrl]);
 
   // 역할 기반 권한 계산
   const isAdmin = profile?.role === 'Admin';
@@ -196,13 +224,16 @@ const AppLayout: React.FC<AppLayoutProps> = ({
   const canAccessLandingManagement = isAdmin || isManager;
   const canAccessAdminTools = isAdmin;
 
-  // Staff는 본인 담당 고객만 표시
+  // 역할별 고객 필터링: Staff는 본인 담당, Manager는 자기 팀, Admin은 전체
   const filteredCustomers = useMemo(() => {
     if (isStaff && profile) {
       return customers.filter(c => c.assignedMemberId === profile.id);
     }
-    return customers;
-  }, [customers, profile, isStaff]);
+    if (isManager && profile) {
+      return customers.filter(c => c.assignedTeamId === profile.teamId);
+    }
+    return customers;  // Admin만 전체
+  }, [customers, profile, isStaff, isManager]);
 
   // Manager는 본인 팀만 표시
   const filteredTeams = useMemo(() => {
@@ -211,6 +242,19 @@ const AppLayout: React.FC<AppLayoutProps> = ({
     }
     return teams;
   }, [teams, profile, isManager]);
+
+  // Manager는 본인 팀 랜딩 템플릿만 표시
+  const filteredTemplates = useMemo(() => {
+    if (isManager && profile) {
+      return templates.filter(t => t.teamId === profile.teamId);
+    }
+    return templates;  // Admin만 전체
+  }, [templates, profile, isManager]);
+
+  // 전체 팀원 목록 (Dashboard의 직급 전환 드롭다운용)
+  const allMembers = useMemo(() => {
+    return teams.flatMap(t => t.members);
+  }, [teams]);
 
   const handleSignOut = async () => {
     try {
@@ -248,40 +292,52 @@ const AppLayout: React.FC<AppLayoutProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-screen bg-gray-50">
-      {/* Header / Menu Bar */}
-      <header className="bg-white border-b border-gray-200 h-16 flex items-center justify-between px-6 sticky top-0 z-50">
-        <div className="flex items-center gap-8">
-          <Link to="/" className="text-xl font-bold text-primary flex items-center gap-2">
-            <Database className="w-6 h-6" />
-            LoanPro CRM
-          </Link>
+    <div className="flex flex-col h-screen bg-slate-50 font-sans">
+      {/* Modern Topbar */}
+      <header className="bg-white/90 backdrop-blur-md border-b border-slate-200/60 sticky top-0 z-50 h-16 shadow-[0_2px_4px_-1px_rgba(0,0,0,0.02)]">
+        <div className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 h-full flex items-center justify-between">
+          <div className="flex items-center gap-8">
+            <Link to="/" className="flex items-center gap-2 group">
+              {branding.logoUrl ? (
+                <img src={branding.logoUrl} alt="Logo" className="h-8 w-auto object-contain transition-transform group-hover:scale-105" />
+              ) : (
+                <div className="bg-primary/10 p-2 rounded-lg text-primary transition-colors group-hover:bg-primary/20">
+                  <Database size={20} />
+                </div>
+              )}
+              <span className="text-xl font-bold text-slate-900 tracking-tight">{branding.siteName || 'LoanPro'}</span>
+            </Link>
 
-          <nav className="flex items-center gap-1">
-            <NavLink to="/" icon={<LayoutDashboard size={18} />} label="대시보드" active={location.pathname === '/'} />
-            <NavLink to="/customers" icon={<Users size={18} />} label="고객관리" active={location.pathname === '/customers'} />
-            {canAccessLandingManagement && (
-              <NavLink to="/landing-mgmt" icon={<Link2 size={18} />} label="랜딩관리" active={location.pathname === '/landing-mgmt'} />
-            )}
-            {canAccessTeamManagement && (
-              <NavLink to="/team" icon={<Settings size={18} />} label="팀원관리" active={location.pathname === '/team'} />
-            )}
-            {canAccessAdminTools && (
-              <NavLink to="/admin" icon={<Database size={18} />} label="관리자" active={location.pathname === '/admin'} />
-            )}
-          </nav>
-        </div>
+            <nav className="hidden md:flex items-center gap-1">
+              <NavLink to="/" icon={<LayoutDashboard size={18} />} label="대시보드" active={location.pathname === '/'} />
+              <NavLink to="/customers" icon={<Users size={18} />} label="고객관리" active={location.pathname === '/customers'} />
+              {canAccessLandingManagement && (
+                <NavLink to="/landing-mgmt" icon={<Link2 size={18} />} label="랜딩관리" active={location.pathname === '/landing-mgmt'} />
+              )}
+              {canAccessTeamManagement && (
+                <NavLink to="/team" icon={<Settings size={18} />} label="팀원관리" active={location.pathname === '/team'} />
+              )}
+              {canAccessAdminTools && (
+                <NavLink to="/admin" icon={<Database size={18} />} label="관리자" active={location.pathname === '/admin'} />
+              )}
+            </nav>
+          </div>
 
-        <div className="flex items-center gap-4">
-          <span className={`px-3 py-1 rounded text-xs font-semibold border ${getRoleBadgeStyle()}`}>
-            {getRoleLabel()}
-            {profile?.name && ` - ${profile.name}`}
-          </span>
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-gray-600">{userEmail}</span>
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-3 pl-4 border-l border-slate-200">
+              <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold shadow-sm ring-2 ring-white ${profile?.role === 'Admin' ? 'bg-rose-500' :
+                  profile?.role === 'Manager' ? 'bg-indigo-600' : 'bg-slate-500'
+                }`}>
+                {profile?.name?.charAt(0) || 'U'}
+              </div>
+              <div className="hidden lg:flex flex-col">
+                <span className="text-sm font-semibold text-slate-800 leading-none">{profile?.name}</span>
+                <span className="text-[10px] text-slate-500 font-medium mt-0.5">{getRoleLabel()}</span>
+              </div>
+            </div>
             <button
               onClick={handleSignOut}
-              className="p-2 hover:bg-gray-100 rounded-full text-gray-600 hover:text-red-600 transition-colors"
+              className="p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-full transition-all duration-200"
               title="로그아웃"
             >
               <LogOut size={18} />
@@ -291,50 +347,52 @@ const AppLayout: React.FC<AppLayoutProps> = ({
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 overflow-hidden px-6 py-4 relative">
-        <Routes>
-          <Route path="/" element={<Dashboard customers={filteredCustomers} profile={profile} />} />
-          <Route path="/customers" element={
-            <CustomerList
-              customers={filteredCustomers}
-              teams={teams}
-              profile={profile}
-              onUpdate={updateCustomer}
-              onBulkDelete={bulkDeleteCustomers}
-              onBulkUpdateStatus={bulkUpdateStatus}
-              onBulkUpdateAssignee={bulkUpdateAssignee}
-            />
-          } />
-          <Route path="/landing-mgmt" element={
-            canAccessLandingManagement ? (
-              <LandingManagement
+      <main className="flex-1 overflow-auto relative">
+        <div className="h-full max-w-[1920px] mx-auto">
+          <Routes>
+            <Route path="/" element={<Dashboard customers={filteredCustomers} profile={profile} teams={teams} members={allMembers} onRefetch={refreshCustomers} />} />
+            <Route path="/customers" element={
+              <CustomerList
+                customers={filteredCustomers}
                 teams={teams}
-                customers={customers}
-                templates={templates}
-                onAddTemplate={addTemplate}
-                onUpdateTemplate={updateTemplate}
-                onDeleteTemplate={deleteTemplate}
-              />
-            ) : <Navigate to="/" />
-          } />
-          <Route path="/team" element={
-            canAccessTeamManagement ? (
-              <TeamManagement
-                teams={filteredTeams}
                 profile={profile}
-                moveMember={moveMember}
-                addTeam={addTeam}
-                addMember={addMember}
-                updateMember={updateMember}
-                deleteMember={deleteMember}
-                deleteTeam={deleteTeam}
-                refreshTeams={refreshTeams}
+                onUpdate={updateCustomer}
+                onBulkDelete={bulkDeleteCustomers}
+                onBulkUpdateStatus={bulkUpdateStatus}
+                onBulkUpdateAssignee={bulkUpdateAssignee}
               />
-            ) : <Navigate to="/" />
-          } />
-          <Route path="/admin" element={canAccessAdminTools ? <AdminTools customers={customers} /> : <Navigate to="/" />} />
-          <Route path="*" element={<Navigate to="/" />} />
-        </Routes>
+            } />
+            <Route path="/landing-mgmt" element={
+              canAccessLandingManagement ? (
+                <LandingManagement
+                  teams={filteredTeams}
+                  customers={filteredCustomers}
+                  templates={filteredTemplates}
+                  onAddTemplate={addTemplate}
+                  onUpdateTemplate={updateTemplate}
+                  onDeleteTemplate={deleteTemplate}
+                />
+              ) : <Navigate to="/" />
+            } />
+            <Route path="/team" element={
+              canAccessTeamManagement ? (
+                <TeamManagement
+                  teams={filteredTeams}
+                  profile={profile}
+                  moveMember={moveMember}
+                  addTeam={addTeam}
+                  addMember={addMember}
+                  updateMember={updateMember}
+                  deleteMember={deleteMember}
+                  deleteTeam={deleteTeam}
+                  refreshTeams={refreshTeams}
+                />
+              ) : <Navigate to="/" />
+            } />
+            <Route path="/admin" element={canAccessAdminTools ? <AdminTools customers={customers} userId={profile?.id} /> : <Navigate to="/" />} />
+            <Route path="*" element={<Navigate to="/" />} />
+          </Routes>
+        </div>
       </main>
     </div>
   );
@@ -343,11 +401,13 @@ const AppLayout: React.FC<AppLayoutProps> = ({
 const NavLink = ({ to, icon, label, active }: { to: string; icon: React.ReactNode; label: string; active: boolean }) => (
   <Link
     to={to}
-    className={`flex items-center gap-2 px-4 py-2 rounded-md transition-colors text-sm font-medium ${active ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-100'
+    className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-all duration-200 text-sm font-medium ${active
+        ? 'bg-primary text-white shadow-md shadow-primary/20'
+        : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900 line-clamp-1'
       }`}
   >
     {icon}
-    {label}
+    <span>{label}</span>
   </Link>
 );
 

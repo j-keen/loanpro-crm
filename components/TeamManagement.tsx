@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Team, TeamMember } from '../types';
 import { Shield, Users, Plus, Trash2, X, Key, Copy, Check, RefreshCw, AlertTriangle, User, Pencil } from 'lucide-react';
-import { createMemberCredentials, resetMemberPassword } from '../services/teamService';
+import { createMemberCredentials } from '../services/teamService';
 import {
   DndContext,
   DragEndEvent,
@@ -374,32 +374,6 @@ const TeamManagement: React.FC<TeamManagementProps> = ({
     }
   };
 
-  // 비밀번호 초기화
-  const handleResetPassword = async (member: TeamMember) => {
-    if (!member.authUserId) {
-      alert('계정이 생성되지 않은 팀원입니다.');
-      return;
-    }
-
-    const confirmed = confirm(`${member.name}의 비밀번호를 초기화하시겠습니까?`);
-    if (!confirmed) return;
-
-    setCredentialLoading(true);
-    try {
-      const tempPassword = await resetMemberPassword(member.id);
-      setSelectedMemberForCredentials(member);
-      // 이메일에서 @loan.local 제거하여 loginId로 표시
-      const loginId = member.email?.replace(/@loan\.local$/, '') || member.email || '';
-      setGeneratedCredentials({ loginId, password: tempPassword });
-      setIsCredentialModalOpen(true);
-    } catch (err: any) {
-      alert(`비밀번호 초기화 실패: ${err.message || '알 수 없는 오류'}`);
-      console.error(err);
-    } finally {
-      setCredentialLoading(false);
-    }
-  };
-
   // 모달 닫기
   const handleCloseCredentialModal = () => {
     setIsCredentialModalOpen(false);
@@ -480,30 +454,37 @@ const TeamManagement: React.FC<TeamManagementProps> = ({
               onDeleteTeam={() => handleDeleteTeam(team.id, team.name)}
               onEditMember={handleOpenEditModal}
               onCreateCredentials={handleOpenCredentialModal}
-              onResetPassword={handleResetPassword}
             />
           ))}
         </div>
 
         <DragOverlay>
           {draggedMember && (
-            <div className="flex items-center gap-3 p-3 bg-white border-2 border-blue-500 rounded-md shadow-lg opacity-90">
-              <div
-                className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold ${draggedMember.role === 'Manager' ? 'bg-indigo-500' : 'bg-slate-400'
-                  }`}
-              >
+            <div className={`flex items-center gap-3 p-3 border-2 border-blue-500 rounded-md shadow-lg opacity-90 ${
+              draggedMember.role === 'Admin' ? 'bg-gradient-to-r from-amber-50 to-yellow-50' :
+              draggedMember.role === 'Manager' ? 'bg-gradient-to-r from-indigo-50 to-purple-50' : 'bg-white'
+            }`}>
+              <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold ${
+                draggedMember.role === 'Admin' ? 'bg-gradient-to-br from-amber-400 to-red-500' :
+                draggedMember.role === 'Manager' ? 'bg-gradient-to-br from-indigo-500 to-purple-500' : 'bg-slate-400'
+              }`}>
                 {draggedMember.name[0]}
               </div>
               <div>
-                <p className="font-semibold text-sm text-slate-800">
-                  {draggedMember.name}
-                </p>
-                <p className="text-xs text-gray-500 flex items-center gap-1">
-                  {draggedMember.role === 'Manager' && (
-                    <Shield size={10} className="text-indigo-500" />
-                  )}
-                  {draggedMember.role === 'Manager' ? '실장/팀장' : '팀원'}
-                </p>
+                <p className="font-semibold text-sm text-slate-800">{draggedMember.name}</p>
+                {draggedMember.role === 'Admin' ? (
+                  <span className="px-2 py-0.5 bg-gradient-to-r from-amber-400 to-red-400 text-white text-xs font-bold rounded-full shadow-sm">
+                    👑 관리자
+                  </span>
+                ) : draggedMember.role === 'Manager' ? (
+                  <span className="px-2 py-0.5 bg-gradient-to-r from-indigo-500 to-purple-500 text-white text-xs font-bold rounded-full shadow-sm">
+                    ⭐ 실장/팀장
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 bg-gray-200 text-gray-600 text-xs font-medium rounded-full">
+                    팀원
+                  </span>
+                )}
               </div>
             </div>
           )}
@@ -840,7 +821,6 @@ interface TeamCardProps {
   onDeleteTeam: () => void;
   onEditMember: (member: TeamMember) => void;
   onCreateCredentials: (member: TeamMember) => void;
-  onResetPassword: (member: TeamMember) => void;
 }
 
 const TeamCard: React.FC<TeamCardProps> = ({
@@ -855,7 +835,6 @@ const TeamCard: React.FC<TeamCardProps> = ({
   onDeleteTeam,
   onEditMember,
   onCreateCredentials,
-  onResetPassword,
 }) => {
   const { setNodeRef } = useDroppable({ id: `team-${team.id}` });
 
@@ -916,8 +895,7 @@ const TeamCard: React.FC<TeamCardProps> = ({
                 onDelete={() => onDeleteMember(member.id, member.name, !!member.authUserId)}
                 onEdit={() => onEditMember(member)}
                 onCreateCredentials={() => onCreateCredentials(member)}
-                onResetPassword={() => onResetPassword(member)}
-              />
+                />
             ))}
           </div>
         </div>
@@ -941,7 +919,6 @@ const TeamCard: React.FC<TeamCardProps> = ({
             onDelete={() => onDeleteMember(member.id, member.name, !!member.authUserId)}
             onEdit={() => onEditMember(member)}
             onCreateCredentials={() => onCreateCredentials(member)}
-            onResetPassword={() => onResetPassword(member)}
           />
         ))}
         {team.members.length === 0 && (
@@ -963,7 +940,6 @@ interface DraggableMemberCardProps {
   onDelete: () => void;
   onEdit: () => void;
   onCreateCredentials: () => void;
-  onResetPassword: () => void;
 }
 
 const DraggableMemberCard: React.FC<DraggableMemberCardProps> = ({
@@ -974,7 +950,6 @@ const DraggableMemberCard: React.FC<DraggableMemberCardProps> = ({
   onDelete,
   onEdit,
   onCreateCredentials,
-  onResetPassword,
 }) => {
   const { attributes, listeners, setNodeRef, transform, isDragging } =
     useDraggable({
@@ -993,31 +968,60 @@ const DraggableMemberCard: React.FC<DraggableMemberCardProps> = ({
 
   const showActions = canEdit || canDelete;
 
+  // 역할별 카드 배경 스타일
+  const getCardStyle = () => {
+    if (member.role === 'Admin') return 'bg-gradient-to-r from-amber-50 to-yellow-50 border-l-4 border-amber-400';
+    if (member.role === 'Manager') return 'bg-gradient-to-r from-indigo-50 to-purple-50 border-l-4 border-indigo-400';
+    return 'bg-white border-l-4 border-gray-300';
+  };
+
+  // 역할별 아바타 스타일
+  const getAvatarStyle = () => {
+    if (member.role === 'Admin') return 'bg-gradient-to-br from-amber-400 to-red-500';
+    if (member.role === 'Manager') return 'bg-gradient-to-br from-indigo-500 to-purple-500';
+    return 'bg-slate-400';
+  };
+
+  // 역할별 뱃지
+  const getRoleBadge = () => {
+    if (member.role === 'Admin') {
+      return (
+        <span className="px-2 py-0.5 bg-gradient-to-r from-amber-400 to-red-400 text-white text-xs font-bold rounded-full shadow-sm">
+          👑 관리자
+        </span>
+      );
+    }
+    if (member.role === 'Manager') {
+      return (
+        <span className="px-2 py-0.5 bg-gradient-to-r from-indigo-500 to-purple-500 text-white text-xs font-bold rounded-full shadow-sm">
+          ⭐ 실장/팀장
+        </span>
+      );
+    }
+    return (
+      <span className="px-2 py-0.5 bg-gray-200 text-gray-600 text-xs font-medium rounded-full">
+        팀원
+      </span>
+    );
+  };
+
   return (
     <div
       ref={setNodeRef}
       style={style}
       {...listeners}
       {...attributes}
-      className={`flex items-center justify-between p-3 bg-white border border-gray-100 rounded-md shadow-sm hover:shadow-md transition-shadow group ${canMove ? 'cursor-grab active:cursor-grabbing' : ''
-        }`}
+      onClick={() => canEdit && onEdit()}
+      className={`flex items-center justify-between p-3 border border-gray-100 rounded-md shadow-sm hover:shadow-md transition-shadow group ${getCardStyle()} ${canMove ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
     >
       <div className="flex items-center gap-3">
-        <div
-          className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold ${member.role === 'Manager' || member.role === 'Admin' ? 'bg-indigo-500' : 'bg-slate-400'
-            }`}
-        >
+        <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold ${getAvatarStyle()}`}>
           {member.name[0]}
         </div>
         <div>
           <p className="font-semibold text-sm text-slate-800">{member.name}</p>
           <div className="flex items-center gap-2">
-            <p className="text-xs text-gray-500 flex items-center gap-1">
-              {(member.role === 'Manager' || member.role === 'Admin') && (
-                <Shield size={10} className="text-indigo-500" />
-              )}
-              {member.role === 'Manager' ? '실장/팀장' : member.role === 'Admin' ? '관리자' : '팀원'}
-            </p>
+            {getRoleBadge()}
             {member.email && (
               <span className="text-xs text-gray-400 truncate max-w-[120px]" title={member.email}>
                 {member.email.replace(/@loan\.local$/, '')}
@@ -1041,18 +1045,7 @@ const DraggableMemberCard: React.FC<DraggableMemberCardProps> = ({
               >
                 <Pencil size={14} />
               </button>
-              {hasAccount ? (
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onResetPassword();
-                  }}
-                  className="p-1.5 hover:bg-orange-100 rounded text-orange-600"
-                  title="비밀번호 초기화"
-                >
-                  <RefreshCw size={14} />
-                </button>
-              ) : (
+              {!hasAccount && (
                 <button
                   onClick={(e) => {
                     e.stopPropagation();

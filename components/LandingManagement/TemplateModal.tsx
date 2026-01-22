@@ -90,6 +90,23 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
     }
   }, [isOpen, template]);
 
+  // ESC 키로 모달 닫기
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+
+    if (isOpen) {
+      document.addEventListener('keydown', handleKeyDown);
+    }
+
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose]);
+
   // Get selected team's members
   const selectedTeam = useMemo(() => {
     return teams.find(t => t.id === form.teamId);
@@ -157,6 +174,10 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
 
   // Save (create) or update
   const handleSave = async () => {
+    if (!form.teamId) {
+      alert('팀을 선택해주세요.');
+      return;
+    }
     if (!form.source.trim()) return;
 
     // Ensure name is present (fallback to source if empty)
@@ -410,14 +431,16 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                           <label className="block text-sm font-medium text-slate-700 mb-1">
-                            팀 선택 <span className="text-slate-400">(선택)</span>
+                            연결 팀 <span className="text-red-500">*</span>
                           </label>
                           <select
                             value={form.teamId}
                             onChange={(e) => handleTeamChange(e.target.value)}
-                            className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                            className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+                              !form.teamId ? 'border-red-300 bg-red-50' : 'border-slate-300'
+                            }`}
                           >
-                            <option value="">팀 선택...</option>
+                            <option value="">팀을 선택하세요 (필수)</option>
                             {teams.map(team => (
                               <option key={team.id} value={team.id}>{team.name}</option>
                             ))}
@@ -593,7 +616,7 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
             </button>
             <button
               onClick={handleSave}
-              disabled={!form.source.trim() || saving}
+              disabled={!form.teamId || !form.source.trim() || saving}
               className="flex items-center gap-2 px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed transition-colors shadow-sm"
             >
               <Save size={18} />

@@ -105,6 +105,25 @@ const response = await fetch(url, {
 - `create-team-member-auth` - 팀원 로그인 계정 생성
 - `reset-team-member-password` - 팀원 비밀번호 초기화
 
+## Role-Based Permissions (RBAC)
+
+| 권한 | Admin | Manager | Staff |
+|------|-------|---------|-------|
+| 고객 조회 | 전체 | 자기 팀만 | 본인 담당만 |
+| 고객 삭제 | ✓ | ✗ | ✗ |
+| 담당자 변경 | ✓ | ✓ (자기 팀) | ✗ |
+| 팀 조회 | 전체 | 자기 팀만 | ✗ |
+| 팀 관리 (추가/삭제) | ✓ | ✗ | ✗ |
+| 팀원 추가 | ✓ | ✗ | ✗ |
+| 팀원 수정/삭제 | ✓ | ✓ (자기 팀) | ✗ |
+| 랜딩 관리 | 전체 | 자기 팀만 | ✗ |
+| 관리자 도구 (CSV) | ✓ | ✗ | ✗ |
+
+**구현 위치:**
+- 권한 정의: `utils/permissions.ts`
+- 고객/템플릿 필터링: `App.tsx` (`filteredCustomers`, `filteredTemplates`)
+- 삭제 권한 체크: `components/CustomerList.tsx` (`canDelete`)
+
 ## Notes
 
 - All UI text is in Korean

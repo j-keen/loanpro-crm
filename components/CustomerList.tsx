@@ -4,7 +4,7 @@ import { CATEGORY_COLORS, STATUS_COLORS } from '../constants';
 import { Search, Filter, Settings, ChevronLeft, ChevronRight, Maximize2, X, Trash2, CheckSquare, ArrowUp, ArrowDown, MoveUp, MoveDown, Columns, Eye, EyeOff, Palette, RotateCcw, Loader2 } from 'lucide-react';
 import CustomerDetail from './CustomerDetail';
 import { useAuthContext } from '../context/AuthContext';
-import { useUserColorSettings } from '../hooks/useUserColorSettings';
+import { useGlobalSettings } from '../hooks/useGlobalSettings';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, horizontalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -91,7 +91,7 @@ const SortableColumnHeader: React.FC<SortableColumnHeaderProps> = ({ id, label, 
         {...listeners}
         className="flex items-center justify-center w-full h-full cursor-grab active:cursor-grabbing hover:bg-blue-100/50 rounded py-1"
       >
-        <span className="font-bold text-blue-800">{label}</span>
+        <span className="font-bold text-slate-800">{label}</span>
       </div>
 
       {/* Resize Handle - Improved Visibility */}
@@ -113,21 +113,26 @@ const CustomerList: React.FC<CustomerListProps> = ({
   onBulkUpdateStatus,
   onBulkUpdateAssignee
 }) => {
-  // Auth & Color Settings (DB 저장)
+  // Auth & 전역 설정 (색상, 컬럼 표시 - Admin만 수정 가능)
   const { user } = useAuthContext();
+  const isAdmin = profile?.role === 'Admin';
 
-  // 역할 기반 권한 계산
-  const canDelete = profile?.role === 'Admin' || profile?.role === 'Manager';
+  // 역할 기반 권한 계산 - 삭제는 Admin만 가능
+  const canDelete = profile?.role === 'Admin';
   const canChangeAssignee = profile?.role === 'Admin' || profile?.role === 'Manager';
+
+  // 전역 설정 (색상, 컬럼 표시) - DB 저장, Admin만 수정
   const {
     categoryColors: customCategoryColors,
     statusColors: customStatusColors,
-    loading: colorSettingsLoading,
-    saving: colorSettingsSaving,
+    visibleColumns: globalVisibleColumns,
+    loading: globalSettingsLoading,
+    saving: globalSettingsSaving,
     setCategoryColor,
     setStatusColor,
-    saveColors,
-  } = useUserColorSettings(user?.id ?? null);
+    toggleColumnVisibility,
+    saveSettings: saveGlobalSettings,
+  } = useGlobalSettings();
 
   // UI State
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
@@ -136,10 +141,38 @@ const CustomerList: React.FC<CustomerListProps> = ({
   const [isColorModalOpen, setIsColorModalOpen] = useState(false);
   const [isVisibilityMenuOpen, setIsVisibilityMenuOpen] = useState(false);
 
-  // Column Management State
-  const [columnOrder, setColumnOrder] = useState(AVAILABLE_COLUMNS.map(c => c.id));
-  const [visibleColumns, setVisibleColumns] = useState(AVAILABLE_COLUMNS.map(c => c.id));
-  const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
+  // 컬럼 순서/너비 - localStorage에 개인별 저장
+  const STORAGE_KEY = `customerList_columnLayout_${user?.id || 'default'}`;
+  const [columnOrder, setColumnOrder] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return parsed.columnOrder || AVAILABLE_COLUMNS.map(c => c.id);
+      }
+    } catch { }
+    return AVAILABLE_COLUMNS.map(c => c.id);
+  });
+  const [columnWidths, setColumnWidths] = useState<Record<string, number>>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return parsed.columnWidths || {};
+      }
+    } catch { }
+    return {};
+  });
+
+  // 컬럼 순서/너비 변경 시 localStorage에 저장
+  useEffect(() => {
+    if (user?.id) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ columnOrder, columnWidths }));
+    }
+  }, [columnOrder, columnWidths, user?.id, STORAGE_KEY]);
+
+  // 전역 visibleColumns 사용
+  const visibleColumns = globalVisibleColumns;
   const [isColumnEditMode, setIsColumnEditMode] = useState(false);
   const [resizingColumn, setResizingColumn] = useState<string | null>(null);
   const resizeStartX = useRef(0);
@@ -405,6 +438,25 @@ const CustomerList: React.FC<CustomerListProps> = ({
   };
 
   // -------------------------
+  // Pagination Helper
+  // -------------------------
+  const getPaginationItems = () => {
+    const pages: (number | string)[] = [];
+    if (totalPages <= 7) {
+      for (let i = 1; i <= totalPages; i++) pages.push(i);
+    } else {
+      if (page <= 4) {
+        pages.push(1, 2, 3, 4, 5, '...', totalPages);
+      } else if (page >= totalPages - 3) {
+        pages.push(1, '...', totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages);
+      } else {
+        pages.push(1, '...', page - 1, page, page + 1, '...', totalPages);
+      }
+    }
+    return pages;
+  };
+
+  // -------------------------
   // Render
   // -------------------------
 
@@ -456,7 +508,7 @@ const CustomerList: React.FC<CustomerListProps> = ({
       case 'status':
         // 신규 미처리 고객은 [-] 표시
         if (isUnprocessedCustomer(customer)) {
-          return <span className="text-gray-400">[-]</span>;
+          return <span className="text-gray-500 font-medium">[-]</span>;
         }
         const statusStyle = customStatusColors[customer.status]
           ? { backgroundColor: customStatusColors[customer.status].bg, color: customStatusColors[customer.status].text }
@@ -474,7 +526,7 @@ const CustomerList: React.FC<CustomerListProps> = ({
         const displayName = isUnprocessedCustomer(customer) ? '[-]' : customer.name;
         return (
           <div className="flex items-center justify-center gap-1">
-            <span className={isUnprocessedCustomer(customer) ? 'text-gray-400' : ''}>{displayName}</span>
+            <span className={`font-medium ${isUnprocessedCustomer(customer) ? 'text-gray-500' : 'text-gray-900'}`}>{displayName}</span>
             {customer.isDuplicate && <span className="text-[10px] bg-red-600 text-white px-1 rounded ml-1">중복</span>}
           </div>
         );
@@ -482,20 +534,28 @@ const CustomerList: React.FC<CustomerListProps> = ({
         const d = new Date(customer.createdAt);
         return `${d.getFullYear().toString().slice(2)}. ${d.getMonth() + 1}. ${d.getDate()}. ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
       case 'updatedAt':
-        if (isUnprocessedCustomer(customer)) return <span className="text-gray-400">[-]</span>;
+        if (isUnprocessedCustomer(customer)) return <span className="text-gray-500">[-]</span>;
         const u = new Date(customer.updatedAt);
         return `${u.getFullYear().toString().slice(2)}. ${u.getMonth() + 1}. ${u.getDate()}. ${u.getHours().toString().padStart(2, '0')}:${u.getMinutes().toString().padStart(2, '0')}`;
-      case 'birthDate': return customer.birthDate.length === 8 ? customer.birthDate.slice(2) : customer.birthDate;
+      case 'birthDate': {
+        const bd = customer.birthDate;
+        if (!bd || bd.length !== 8) return bd || '';
+        return `${bd.slice(2, 4)}.${bd.slice(4, 6)}.${bd.slice(6, 8)}`;
+      }
       case 'phone': return customer.phone;
-      case 'existingLoanAmount':
-        if (isUnprocessedCustomer(customer) || customer.existingLoanAmount === 0) return <span className="text-gray-400">[-]</span>;
-        return `${customer.existingLoanAmount.toLocaleString()}원`;
+      case 'existingLoanAmount': {
+        if (isUnprocessedCustomer(customer) || customer.existingLoanAmount === 0) return <span className="text-gray-500">[-]</span>;
+        const manwon = Math.floor(customer.existingLoanAmount / 10000);
+        return <span className='text-gray-900'>{manwon.toLocaleString()}만원</span>;
+      }
       case 'creditScore':
-        if (isUnprocessedCustomer(customer) || customer.creditScore === 0) return <span className="text-gray-400">[-]</span>;
-        return `${customer.creditScore}점`;
-      case 'neededAmount':
-        if (isUnprocessedCustomer(customer) || customer.neededAmount === 0) return <span className="text-gray-400">[-]</span>;
-        return <span className="font-medium text-blue-600">{customer.neededAmount.toLocaleString()}원</span>;
+        if (isUnprocessedCustomer(customer) || customer.creditScore === 0) return <span className="text-gray-500">[-]</span>;
+        return <span className='text-gray-900'>{customer.creditScore}점</span>;
+      case 'neededAmount': {
+        if (isUnprocessedCustomer(customer) || customer.neededAmount === 0) return <span className="text-gray-500">[-]</span>;
+        const manwon = Math.floor(customer.neededAmount / 10000);
+        return <span className="font-bold text-blue-700">{manwon.toLocaleString()}만원</span>;
+      }
       case 'assignedMemberId': return getMemberName(customer.assignedMemberId);
       default: return null;
     }
@@ -624,178 +684,198 @@ const CustomerList: React.FC<CustomerListProps> = ({
               {isColumnEditMode ? <CheckSquare size={20} /> : <Columns size={20} />}
             </button>
 
-            <div className="relative">
-              <button
-                onClick={() => setIsVisibilityMenuOpen(!isVisibilityMenuOpen)}
-                className={`p-2 rounded-md transition-colors ${isVisibilityMenuOpen ? 'bg-gray-200' : 'text-gray-600 hover:bg-gray-200'}`}
-                title="컬럼 표시/숨김"
-              >
-                <Eye size={20} />
-              </button>
-              {/* Column Visibility Popover */}
-              {isVisibilityMenuOpen && (
-                <>
-                  <div className="fixed inset-0 z-30" onClick={() => setIsVisibilityMenuOpen(false)} />
-                  <div className="absolute right-0 top-full mt-2 bg-white border border-gray-200 shadow-xl rounded-lg p-3 z-40 w-48 animate-in fade-in zoom-in-95 duration-100">
-                    <h4 className="text-xs font-semibold text-gray-500 mb-2 px-1">컬럼 표시 설정</h4>
-                    <div className="space-y-1 max-h-60 overflow-y-auto custom-scrollbar">
-                      {columnOrder.map(colId => {
-                        const col = AVAILABLE_COLUMNS.find(c => c.id === colId);
-                        if (!col) return null;
-                        return (
-                          <label key={colId} className="flex items-center gap-2 p-1.5 hover:bg-gray-50 rounded cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={visibleColumns.includes(colId)}
-                              onChange={() => {
-                                setVisibleColumns(prev =>
-                                  prev.includes(colId)
-                                    ? prev.filter(id => id !== colId)
-                                    : [...prev, colId]
-                                );
-                              }}
-                              className="w-3.5 h-3.5 text-blue-600 rounded border-gray-300 focus:ring-blue-500"
-                            />
-                            <span className="text-sm text-gray-700">{col.label}</span>
-                          </label>
-                        );
-                      })}
+            {/* 컬럼 표시/숨김 - Admin만 수정 가능 */}
+            {isAdmin && (
+              <div className="relative">
+                <button
+                  onClick={() => setIsVisibilityMenuOpen(!isVisibilityMenuOpen)}
+                  className={`p-2 rounded-md transition-colors ${isVisibilityMenuOpen ? 'bg-gray-200' : 'text-gray-600 hover:bg-gray-200'}`}
+                  title="컬럼 표시/숨김 (관리자 전용)"
+                >
+                  <Eye size={20} />
+                </button>
+                {/* Column Visibility Popover */}
+                {isVisibilityMenuOpen && (
+                  <>
+                    <div className="fixed inset-0 z-30" onClick={() => setIsVisibilityMenuOpen(false)} />
+                    <div className="absolute right-0 top-full mt-2 bg-white border border-gray-200 shadow-xl rounded-lg p-3 z-40 w-56 animate-in fade-in zoom-in-95 duration-100">
+                      <h4 className="text-xs font-semibold text-gray-500 mb-2 px-1">컬럼 표시 설정 (전체 적용)</h4>
+                      <div className="space-y-1 max-h-60 overflow-y-auto custom-scrollbar">
+                        {columnOrder.map(colId => {
+                          const col = AVAILABLE_COLUMNS.find(c => c.id === colId);
+                          if (!col) return null;
+                          return (
+                            <label key={colId} className="flex items-center gap-2 p-1.5 hover:bg-gray-50 rounded cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={visibleColumns.includes(colId)}
+                                onChange={() => toggleColumnVisibility(colId)}
+                                className="w-3.5 h-3.5 text-blue-600 rounded border-gray-300 focus:ring-blue-500"
+                              />
+                              <span className="text-sm text-gray-700">{col.label}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                      <div className="mt-3 pt-2 border-t border-gray-200">
+                        <button
+                          onClick={async () => {
+                            await saveGlobalSettings(user?.id);
+                            setIsVisibilityMenuOpen(false);
+                          }}
+                          disabled={globalSettingsSaving}
+                          className="w-full py-1.5 bg-blue-600 text-white text-sm rounded hover:bg-blue-700 disabled:opacity-50"
+                        >
+                          {globalSettingsSaving ? '저장 중...' : '전체 적용 저장'}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                </>
-              )}
-            </div>
+                  </>
+                )}
+              </div>
+            )}
 
-            <button
-              onClick={() => setIsColorModalOpen(true)}
-              className="p-2 text-gray-600 hover:bg-gray-200 rounded-md transition-colors"
-              title="색상 설정"
-            >
-              <Palette size={20} />
-            </button>
+            {/* 색상 설정 - Admin만 수정 가능 */}
+            {isAdmin && (
+              <button
+                onClick={() => setIsColorModalOpen(true)}
+                className="p-2 text-gray-600 hover:bg-gray-200 rounded-md transition-colors"
+                title="색상 설정 (관리자 전용)"
+              >
+                <Palette size={20} />
+              </button>
+            )}
           </div>
         </div>
 
         {/* Current Active Filters Display */}
-        <div className="text-xs text-gray-500 flex gap-2 items-center">
-          <Filter size={12} />
-          <span>현재 필터:</span>
-          {searchText && <span className="bg-blue-50 text-blue-700 px-1.5 rounded">검색어: {searchText}</span>}
-          <span className="bg-green-50 text-green-700 px-1.5 rounded">
-            기간: {dateFilter === 'custom' && customDateRange.start && customDateRange.end
-              ? `${customDateRange.start} ~ ${customDateRange.end}`
-              : DATE_FILTER_LABELS[dateFilter]}
-          </span>
-          {statusFilter.length > 0 && <span className="bg-purple-50 text-purple-700 px-1.5 rounded">상태: {statusFilter.join(', ')}</span>}
-          <span className="ml-auto font-bold text-slate-700">총 {filteredCustomers.length}건</span>
+        <div className="flex flex-wrap items-center justify-between gap-4 mt-2">
+          <div className="text-xs text-gray-600 flex gap-2 items-center flex-1">
+            <Filter size={14} className="text-gray-700" />
+            <span className="font-semibold text-gray-700">현재 필터:</span>
+            {searchText && <span className="bg-blue-100 text-blue-800 border border-blue-200 px-2 py-0.5 rounded font-medium">검색어: {searchText}</span>}
+            <span className="bg-green-100 text-green-800 border border-green-200 px-2 py-0.5 rounded font-medium">
+              기간: {dateFilter === 'custom' && customDateRange.start && customDateRange.end
+                ? `${customDateRange.start} ~ ${customDateRange.end}`
+                : DATE_FILTER_LABELS[dateFilter]}
+            </span>
+            {statusFilter.length > 0 && <span className="bg-purple-100 text-purple-800 border-purple-200 px-2 py-0.5 rounded font-medium">상태: {statusFilter.join(', ')}</span>}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-gray-600">보기:</span>
+            <select
+              value={pageSize}
+              onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}
+              className="border border-gray-300 rounded px-2 py-1 text-xs bg-white text-gray-700 focus:outline-none focus:border-blue-500"
+            >
+              <option value={25}>25개</option>
+              <option value={50}>50개</option>
+              <option value={100}>100개</option>
+            </select>
+            <div className="h-4 w-px bg-gray-300 mx-2"></div>
+            <span className="text-xs font-bold text-slate-700">총 {filteredCustomers.length}건</span>
+          </div>
         </div>
       </div>
 
-      {/* Bulk Action Toolbar */}
+      {/* Bulk Action Toolbar - 인라인 버튼 방식 */}
       {selectedIds.size > 0 && (
-        <div className="bg-blue-100 border-t border-b border-blue-200 p-3 flex items-center justify-between relative shadow-sm z-20">
-          <div className="flex items-center gap-2">
+        <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border-t border-b border-blue-200 px-4 py-2 flex items-center gap-4 shadow-sm z-20">
+          {/* 선택 카운트 */}
+          <div className="flex items-center gap-2 pr-4 border-r border-blue-200">
             <CheckSquare size={18} className="text-blue-600" />
-            <span className="text-sm font-medium text-blue-800">
-              {selectedIds.size}건 선택됨
+            <span className="text-sm font-bold text-blue-800">
+              {selectedIds.size}건 선택
             </span>
-            <button
-              onClick={() => setSelectedIds(new Set())}
-              className="text-xs text-blue-600 hover:underline ml-2"
-            >
-              선택 해제
-            </button>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setBulkActionOpen(!bulkActionOpen)}
-              className="px-3 py-1.5 bg-white border border-blue-300 rounded text-sm hover:bg-blue-50 text-blue-700 font-medium"
+          {/* 상태 변경 드롭다운 */}
+          <div className="relative">
+            <select
+              onChange={(e) => {
+                if (!e.target.value) return;
+                executeBulkAction(
+                  () => onBulkUpdateStatus(Array.from(selectedIds), e.target.value as CustomerStatus),
+                  '상태 변경'
+                );
+                e.target.value = '';
+              }}
+              disabled={bulkLoading}
+              className="appearance-none bg-white border border-gray-300 rounded-lg px-3 py-1.5 pr-8 text-sm font-medium text-gray-700 hover:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-200 cursor-pointer disabled:opacity-50"
             >
-              일괄 작업
-            </button>
+              <option value="">상태 변경 ▾</option>
+              {Object.values(CustomerStatus).map(status => (
+                <option key={status} value={status}>{status}</option>
+              ))}
+            </select>
           </div>
 
-          {/* Bulk Action Dropdown */}
-          {bulkActionOpen && (
-            <div className="absolute top-full right-4 mt-2 bg-white shadow-xl rounded-lg border border-gray-200 p-4 z-40 w-80">
-              <div className="space-y-3">
-                {/* Delete Action - Admin/Manager only */}
-                {canDelete && (
-                  <div className="border-b pb-3">
-                    <button
-                      onClick={() => executeBulkAction(
-                        () => onBulkDelete(Array.from(selectedIds)),
-                        '삭제',
-                        true,
-                        `선택한 ${selectedIds.size}명의 고객을 삭제하시겠습니까?\n\n⚠️ 이 작업은 되돌릴 수 없으며, 관련된 모든 데이터가 삭제됩니다.`
-                      )}
-                      disabled={bulkLoading}
-                      className="w-full flex items-center gap-2 px-3 py-2 text-red-600 hover:bg-red-50 rounded disabled:opacity-50"
-                    >
-                      <Trash2 size={16} />
-                      <span className="text-sm font-medium">삭제</span>
-                    </button>
-                  </div>
-                )}
-
-                {/* Status Update - All roles can change status */}
-                <div className={canChangeAssignee ? "border-b pb-3" : ""}>
-                  <p className="text-xs text-gray-500 mb-2">상태 변경</p>
-                  <div className="flex flex-wrap gap-1">
-                    {Object.values(CustomerStatus).map(status => (
-                      <button
-                        key={status}
-                        onClick={() => executeBulkAction(
-                          () => onBulkUpdateStatus(Array.from(selectedIds), status),
-                          '상태 변경'
-                        )}
-                        disabled={bulkLoading}
-                        className="px-2 py-1 text-xs border rounded hover:bg-gray-50 disabled:opacity-50"
-                      >
-                        {status}
-                      </button>
+          {/* 담당자 변경 드롭다운 */}
+          {canChangeAssignee && (
+            <div className="relative">
+              <select
+                onChange={(e) => {
+                  if (!e.target.value) return;
+                  const [teamId, memberId] = e.target.value.split('|');
+                  executeBulkAction(
+                    () => onBulkUpdateAssignee(Array.from(selectedIds), teamId, memberId || null),
+                    '담당자 변경'
+                  );
+                  e.target.value = '';
+                }}
+                disabled={bulkLoading}
+                className="appearance-none bg-white border border-gray-300 rounded-lg px-3 py-1.5 pr-8 text-sm font-medium text-gray-700 hover:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-200 cursor-pointer disabled:opacity-50"
+              >
+                <option value="">담당자 변경 ▾</option>
+                {teams.map(team => (
+                  <optgroup key={team.id} label={team.name}>
+                    <option value={`${team.id}|`}>{team.name} (팀 전체)</option>
+                    {team.members.map(member => (
+                      <option key={member.id} value={`${team.id}|${member.id}`}>
+                        └ {member.name}
+                      </option>
                     ))}
-                  </div>
-                </div>
-
-                {/* Assignee Update - Admin/Manager only */}
-                {canChangeAssignee && (
-                  <div>
-                    <p className="text-xs text-gray-500 mb-2">담당자 변경</p>
-                    <select
-                      onChange={(e) => {
-                        if (!e.target.value) return;
-                        const [teamId, memberId] = e.target.value.split('|');
-                        executeBulkAction(
-                          () => onBulkUpdateAssignee(Array.from(selectedIds), teamId, memberId || null),
-                          '담당자 변경'
-                        );
-                      }}
-                      disabled={bulkLoading}
-                      className="w-full border rounded px-2 py-1.5 text-sm disabled:opacity-50"
-                    >
-                      <option value="">선택하세요</option>
-                      {teams.map(team => (
-                        <optgroup key={team.id} label={team.name}>
-                          <option value={`${team.id}|`}>{team.name} (팀 전체)</option>
-                          {team.members.map(member => (
-                            <option key={member.id} value={`${team.id}|${member.id}`}>
-                              └ {member.name}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                {bulkLoading && (
-                  <div className="text-center text-sm text-gray-500">처리 중...</div>
-                )}
-              </div>
+                  </optgroup>
+                ))}
+              </select>
             </div>
           )}
+
+          {/* 삭제 버튼 */}
+          {canDelete && (
+            <button
+              onClick={() => executeBulkAction(
+                () => onBulkDelete(Array.from(selectedIds)),
+                '삭제',
+                true,
+                `선택한 ${selectedIds.size}명의 고객을 삭제하시겠습니까?\n\n⚠️ 이 작업은 되돌릴 수 없으며, 관련된 모든 데이터가 삭제됩니다.`
+              )}
+              disabled={bulkLoading}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 border border-red-200 text-red-600 rounded-lg text-sm font-medium hover:bg-red-100 hover:border-red-300 transition-colors disabled:opacity-50"
+            >
+              <Trash2 size={14} />
+              삭제
+            </button>
+          )}
+
+          {/* 로딩 표시 */}
+          {bulkLoading && (
+            <div className="flex items-center gap-2 text-sm text-blue-600">
+              <Loader2 size={14} className="animate-spin" />
+              처리 중...
+            </div>
+          )}
+
+          {/* 선택 해제 버튼 - 오른쪽 끝 */}
+          <div className="flex-1" />
+          <button
+            onClick={() => setSelectedIds(new Set())}
+            className="flex items-center gap-1 px-3 py-1.5 text-sm text-gray-500 hover:text-gray-700 hover:bg-white/50 rounded-lg transition-colors"
+          >
+            <X size={14} />
+            선택 해제
+          </button>
         </div>
       )}
 
@@ -919,35 +999,41 @@ const CustomerList: React.FC<CustomerListProps> = ({
       </div>
 
       {/* Pagination Footer */}
-      <div className="p-3 border-t border-gray-200 bg-white flex items-center justify-between">
-        <div className="flex items-center gap-2 text-sm text-gray-600">
-          <span>보기:</span>
-          <select
-            value={pageSize}
-            onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}
-            className="border rounded p-1"
-          >
-            <option value={25}>25개</option>
-            <option value={50}>50개</option>
-            <option value={100}>100개</option>
-          </select>
-        </div>
-
-        <div className="flex items-center gap-2">
+      <div className="p-4 border-t border-gray-200 bg-white flex items-center justify-center">
+        <div className="flex items-center gap-1">
           <button
             onClick={() => handlePageChange(page - 1)}
             disabled={page === 1}
-            className="p-1 rounded hover:bg-gray-100 disabled:opacity-30"
+            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 disabled:opacity-30 text-gray-600 transition-colors"
           >
-            <ChevronLeft size={20} />
+            <ChevronLeft size={18} />
           </button>
-          <span className="text-sm font-medium">{page} / {totalPages}</span>
+
+          <div className="flex items-center gap-1 mx-2">
+            {getPaginationItems().map((p, idx) => (
+              p === '...' ? (
+                <span key={`ellipsis-${idx}`} className="w-8 text-center text-gray-400 text-sm">...</span>
+              ) : (
+                <button
+                  key={`page-${p}`}
+                  onClick={() => handlePageChange(p as number)}
+                  className={`min-w-[32px] h-8 px-2 flex items-center justify-center rounded-lg text-sm font-medium transition-all ${page === p
+                    ? 'bg-slate-900 text-white shadow-md transform scale-105'
+                    : 'text-gray-600 hover:bg-gray-100'
+                    }`}
+                >
+                  {p}
+                </button>
+              )
+            ))}
+          </div>
+
           <button
             onClick={() => handlePageChange(page + 1)}
             disabled={page === totalPages}
-            className="p-1 rounded hover:bg-gray-100 disabled:opacity-30"
+            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 disabled:opacity-30 text-gray-600 transition-colors"
           >
-            <ChevronRight size={20} />
+            <ChevronRight size={18} />
           </button>
         </div>
       </div>
@@ -959,7 +1045,10 @@ const CustomerList: React.FC<CustomerListProps> = ({
             <div className="flex justify-between items-center p-4 border-b">
               <div className="flex items-center gap-2">
                 <Palette className="text-blue-600" size={20} />
-                <h3 className="text-lg font-bold text-gray-900">색상 설정</h3>
+                <div>
+                  <h3 className="text-lg font-bold text-gray-900">색상 설정</h3>
+                  <p className="text-xs text-gray-500">관리자 전용 - 모든 사용자에게 적용됩니다</p>
+                </div>
               </div>
               <button onClick={() => setIsColorModalOpen(false)} className="text-gray-500 hover:text-gray-700 transition-colors">
                 <X size={20} />
@@ -1094,17 +1183,22 @@ const CustomerList: React.FC<CustomerListProps> = ({
             </div>
 
             <div className="p-4 border-t bg-gray-50 rounded-b-lg flex justify-end gap-2">
-              {colorSettingsSaving && (
-                <span className="flex items-center gap-1 text-sm text-blue-600">
-                  <Loader2 size={14} className="animate-spin" />
-                  저장 중...
-                </span>
-              )}
               <button
                 onClick={() => setIsColorModalOpen(false)}
-                className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 font-medium transition-colors shadow-sm"
+                className="px-4 py-2 border border-gray-300 text-gray-700 rounded hover:bg-gray-100 font-medium transition-colors"
               >
-                완료
+                취소
+              </button>
+              <button
+                onClick={async () => {
+                  await saveGlobalSettings(user?.id);
+                  setIsColorModalOpen(false);
+                }}
+                disabled={globalSettingsSaving}
+                className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 font-medium transition-colors shadow-sm disabled:opacity-50 flex items-center gap-2"
+              >
+                {globalSettingsSaving && <Loader2 size={14} className="animate-spin" />}
+                {globalSettingsSaving ? '저장 중...' : '전체 적용 저장'}
               </button>
             </div>
           </div>
@@ -1138,6 +1232,9 @@ const CustomerList: React.FC<CustomerListProps> = ({
                     prevCustomerId={prevCustomerId}
                     nextCustomerId={nextCustomerId}
                     onNavigate={setSelectedCustomerId}
+                    categoryColors={customCategoryColors}
+                    statusColors={customStatusColors}
+                    profile={profile}
                   />
                 </div>
               );

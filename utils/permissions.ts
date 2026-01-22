@@ -15,8 +15,7 @@ const ROLE_PERMISSIONS: Record<'Admin' | 'Manager' | 'Staff', Permission[]> = {
     'admin:access',
   ],
   Manager: [
-    'customer:view-all',
-    'customer:delete',
+    'customer:view-all',  // 실제로는 App.tsx에서 자기 팀만 필터링됨
     'customer:assign',
     'team:view-own',
     'member:edit',
@@ -102,7 +101,7 @@ export function getRoleDescription(role: 'Admin' | 'Manager' | 'Staff'): string 
     case 'Admin':
       return '모든 기능 사용 가능';
     case 'Manager':
-      return '본인 팀 관리, 고객 전체 조회';
+      return '본인 팀 관리, 자기 팀 고객만 조회';
     case 'Staff':
       return '본인 담당 고객만 조회';
     default:

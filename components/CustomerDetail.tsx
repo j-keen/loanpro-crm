@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Customer, CustomerCategory, CustomerStatus, Team, Memo } from '../types';
+import { Customer, CustomerCategory, CustomerStatus, Team, Memo, ColorValue, TeamMember } from '../types';
 import { CATEGORY_COLORS, STATUS_COLORS } from '../constants';
-import { ArrowLeft, Save, Clock, StickyNote, AlertTriangle, ExternalLink, Loader2, ChevronLeft, ChevronRight, Edit2, X } from 'lucide-react';
+import { ArrowLeft, Save, Clock, StickyNote, AlertTriangle, ExternalLink, Loader2, ChevronLeft, ChevronRight, Edit2, X, Trash2 } from 'lucide-react';
 
 interface CustomerDetailProps {
   customer: Customer;
@@ -13,9 +13,19 @@ interface CustomerDetailProps {
   prevCustomerId?: string;
   nextCustomerId?: string;
   onNavigate?: (id: string) => void;
+  categoryColors?: Record<string, ColorValue>;
+  statusColors?: Record<string, ColorValue>;
+  profile?: TeamMember | null;
 }
 
 const formatNumber = (num: number) => num.toLocaleString();
+
+const formatBirthDate = (date: string) => {
+  if (!date) return '';
+  const digits = date.replace(/\D/g, '');
+  if (digits.length !== 8) return date;
+  return `${digits.slice(0, 4)}.${digits.slice(4, 6)}.${digits.slice(6, 8)}`;
+};
 
 const CustomerDetail: React.FC<CustomerDetailProps> = ({
   customer,
@@ -26,7 +36,10 @@ const CustomerDetail: React.FC<CustomerDetailProps> = ({
   isModal = false,
   prevCustomerId,
   nextCustomerId,
-  onNavigate
+  onNavigate,
+  categoryColors,
+  statusColors,
+  profile
 }) => {
   const [formData, setFormData] = useState<Customer>(customer);
   const [memoInput, setMemoInput] = useState('');
@@ -35,6 +48,8 @@ const CustomerDetail: React.FC<CustomerDetailProps> = ({
   const [addingMemo, setAddingMemo] = useState(false);
   const [selectedDuplicate, setSelectedDuplicate] = useState<Customer | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+  const [editingMemoId, setEditingMemoId] = useState<string | null>(null);
+  const [editingMemoContent, setEditingMemoContent] = useState('');
 
   useEffect(() => {
     setFormData(customer);
@@ -109,7 +124,7 @@ const CustomerDetail: React.FC<CustomerDetailProps> = ({
             date: new Date().toISOString(),
             action: '수정',
             detail: changeDetail,
-            agentName: 'Admin'
+            agentName: profile?.name || '시스템'
           },
           ...formData.history
         ]
@@ -145,6 +160,53 @@ const CustomerDetail: React.FC<CustomerDetailProps> = ({
       console.error('Add memo error:', err);
     } finally {
       setAddingMemo(false);
+    }
+  };
+
+  // 메모 수정 시작
+  const startEditMemo = (memo: Memo) => {
+    setEditingMemoId(memo.id);
+    setEditingMemoContent(memo.content);
+  };
+
+  // 메모 수정 취소
+  const cancelEditMemo = () => {
+    setEditingMemoId(null);
+    setEditingMemoContent('');
+  };
+
+  // 메모 저장
+  const saveEditMemo = async () => {
+    if (!editingMemoId || !editingMemoContent.trim()) return;
+
+    try {
+      const updatedMemos = formData.memos.map(m =>
+        m.id === editingMemoId
+          ? { ...m, content: editingMemoContent }
+          : m
+      );
+      const updatedFormData = { ...formData, memos: updatedMemos };
+      await onUpdate(updatedFormData);
+      setFormData(updatedFormData);
+      cancelEditMemo();
+    } catch (err) {
+      alert('메모 수정 중 오류가 발생했습니다.');
+      console.error('Edit memo error:', err);
+    }
+  };
+
+  // 메모 삭제
+  const deleteMemo = async (memoId: string) => {
+    if (!confirm('메모를 삭제하시겠습니까?')) return;
+
+    try {
+      const updatedMemos = formData.memos.filter(m => m.id !== memoId);
+      const updatedFormData = { ...formData, memos: updatedMemos };
+      await onUpdate(updatedFormData);
+      setFormData(updatedFormData);
+    } catch (err) {
+      alert('메모 삭제 중 오류가 발생했습니다.');
+      console.error('Delete memo error:', err);
     }
   };
 
@@ -253,8 +315,8 @@ const CustomerDetail: React.FC<CustomerDetailProps> = ({
           <div className="bg-white border rounded-lg p-3 shadow-sm">
             <h3 className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-2 border-b pb-2">기본 분류 및 담당</h3>
             <div className="grid grid-cols-4 gap-4">
-              <SelectField label="분류" value={formData.category} onChange={(v) => handleChange('category', v)} options={Object.values(CustomerCategory)} isEditing={isEditing} />
-              <SelectField label="상태" value={isUnprocessedCustomer(formData) ? '' : formData.status} onChange={(v) => handleChange('status', v as CustomerStatus)} options={Object.values(CustomerStatus)} isEditing={isEditing} allowEmpty={isUnprocessedCustomer(formData)} emptyLabel="-" />
+              <SelectField label="분류" value={formData.category} onChange={(v) => handleChange('category', v)} options={Object.values(CustomerCategory)} isEditing={isEditing} colorMap={categoryColors} />
+              <SelectField label="상태" value={formData.status || ''} onChange={(v) => handleChange('status', v as CustomerStatus)} options={Object.values(CustomerStatus)} isEditing={isEditing} allowEmpty={!formData.status} emptyLabel="-" colorMap={statusColors} />
               <div className="flex flex-col gap-1">
                 <label className="text-xs font-semibold text-gray-500">팀 배정</label>
                 {isEditing ? (
@@ -283,7 +345,7 @@ const CustomerDetail: React.FC<CustomerDetailProps> = ({
             <h3 className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-2 border-b pb-2">인적 사항</h3>
             <div className="grid grid-cols-4 gap-4">
               <TextField label="이름" value={formData.name} onChange={(v) => handleChange('name', v)} isEditing={isEditing} />
-              <TextField label="생년월일" value={formData.birthDate} onChange={(v) => handleChange('birthDate', v)} placeholder="YYYYMMDD" isEditing={isEditing} />
+              <TextField label="생년월일" value={formData.birthDate} onChange={(v) => handleChange('birthDate', v)} placeholder="YYYYMMDD" isEditing={isEditing} displayValue={formatBirthDate(formData.birthDate)} />
               <TextField label="휴대폰" value={formData.phone} onChange={handlePhoneChange} isEditing={isEditing} />
               <TextField label="직업" value={formData.jobTitle} onChange={(v) => handleChange('jobTitle', v)} isEditing={isEditing} />
               <div className="col-span-2"><TextField label="주소" value={formData.address} onChange={(v) => handleChange('address', v)} isEditing={isEditing} /></div>
@@ -312,9 +374,48 @@ const CustomerDetail: React.FC<CustomerDetailProps> = ({
             <div className="p-3 border-b bg-gray-50 flex items-center justify-between"><h3 className="font-bold text-gray-700 flex items-center gap-2"><StickyNote size={16} /> 메모</h3></div>
             <div className="flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar">
               {formData.memos.map(memo => (
-                <div key={memo.id} className="bg-yellow-50 p-3 rounded border border-yellow-100 text-sm">
-                  <p className="whitespace-pre-wrap text-slate-700">{memo.content}</p>
-                  <div className="flex justify-between mt-2 text-xs text-yellow-600"><span>{memo.author}</span><span>{new Date(memo.date).toLocaleString()}</span></div>
+                <div key={memo.id} className="group relative bg-yellow-50 p-3 rounded border border-yellow-100 text-sm">
+                  {editingMemoId === memo.id ? (
+                    // 수정 모드
+                    <div>
+                      <textarea
+                        value={editingMemoContent}
+                        onChange={(e) => setEditingMemoContent(e.target.value)}
+                        className="w-full border border-yellow-300 rounded p-2 text-sm resize-none focus:outline-yellow-500 bg-white"
+                        rows={3}
+                        autoFocus
+                      />
+                      <div className="flex justify-end gap-2 mt-2">
+                        <button onClick={cancelEditMemo} className="px-2 py-1 text-xs text-gray-600 hover:bg-gray-100 rounded">취소</button>
+                        <button onClick={saveEditMemo} className="px-2 py-1 text-xs bg-yellow-500 text-white hover:bg-yellow-600 rounded">저장</button>
+                      </div>
+                    </div>
+                  ) : (
+                    // 읽기 모드
+                    <>
+                      <p className="whitespace-pre-wrap text-slate-700">{memo.content}</p>
+                      <div className="flex justify-between mt-2 text-xs text-yellow-600"><span>{memo.author}</span><span>{new Date(memo.date).toLocaleString()}</span></div>
+                      {/* 본인 메모일 때만 호버 시 버튼 표시 */}
+                      {memo.author === '나' && (
+                        <div className="absolute top-2 right-2 hidden group-hover:flex gap-1">
+                          <button
+                            onClick={() => startEditMemo(memo)}
+                            className="p-1 text-yellow-600 hover:bg-yellow-100 rounded"
+                            title="수정"
+                          >
+                            <Edit2 size={12} />
+                          </button>
+                          <button
+                            onClick={() => deleteMemo(memo.id)}
+                            className="p-1 text-red-500 hover:bg-red-50 rounded"
+                            title="삭제"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
                 </div>
               ))}
               {formData.memos.length === 0 && <p className="text-gray-400 text-center text-sm py-4">등록된 메모가 없습니다.</p>}
@@ -428,7 +529,7 @@ const CustomerDetail: React.FC<CustomerDetailProps> = ({
   );
 };
 
-const TextField = ({ label, value, onChange, placeholder, className, isEditing, type = 'text', alignRight = false, suffix }: any) => (
+const TextField = ({ label, value, onChange, placeholder, className, isEditing, type = 'text', alignRight = false, suffix, displayValue }: any) => (
   <div className="flex flex-col gap-1">
     <label className="text-xs font-semibold text-gray-500">{label}</label>
     {isEditing ? (
@@ -438,23 +539,50 @@ const TextField = ({ label, value, onChange, placeholder, className, isEditing, 
       </div>
     ) : (
       <div className={`bg-gray-100/80 rounded px-3 py-2 text-sm text-gray-700 min-h-[38px] flex items-center ${alignRight ? 'justify-end' : ''} ${className}`}>
-        {type === 'number' || (!isNaN(Number(value)) && suffix) ? formatNumber(Number(value)) : value}
+        {displayValue !== undefined ? displayValue : (type === 'number' || (!isNaN(Number(value)) && suffix) ? formatNumber(Number(value)) : value)}
         {suffix && <span className="text-gray-500 ml-1">{suffix}</span>}
       </div>
     )}
   </div>
 );
 
-const SelectField = ({ label, value, onChange, options, isEditing, allowEmpty = false, emptyLabel = '-' }: any) => (
+const SelectField = ({ label, value, onChange, options, isEditing, allowEmpty = false, emptyLabel = '-', colorMap }: any) => (
   <div className="flex flex-col gap-1">
     <label className="text-xs font-semibold text-gray-500">{label}</label>
     {isEditing ? (
-      <select value={value || ''} onChange={(e) => onChange(e.target.value)} className="border border-gray-300 rounded p-2 text-sm focus:ring-2 focus:ring-blue-200 outline-none">
+      <select
+        value={value || ''}
+        onChange={(e) => onChange(e.target.value)}
+        className="border border-gray-300 rounded p-2 text-sm focus:ring-2 focus:ring-blue-200 outline-none"
+        style={value && colorMap?.[value] ? {
+          backgroundColor: colorMap[value].bg,
+          color: colorMap[value].text
+        } : undefined}
+      >
         {allowEmpty && <option value="">{emptyLabel}</option>}
-        {options.map((opt: string) => <option key={opt} value={opt}>{opt}</option>)}
+        {options.map((opt: string) => (
+          <option
+            key={opt}
+            value={opt}
+            style={colorMap?.[opt] ? {
+              backgroundColor: colorMap[opt].bg,
+              color: colorMap[opt].text
+            } : undefined}
+          >
+            {opt}
+          </option>
+        ))}
       </select>
     ) : (
-      <div className="bg-gray-100/80 rounded px-3 py-2 text-sm text-gray-700">{value || emptyLabel}</div>
+      <div
+        className="rounded px-3 py-2 text-sm"
+        style={value && colorMap?.[value] ? {
+          backgroundColor: colorMap[value].bg,
+          color: colorMap[value].text
+        } : { backgroundColor: '#f3f4f6', color: '#374151' }}
+      >
+        {value || emptyLabel}
+      </div>
     )}
   </div>
 );
