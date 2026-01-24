@@ -18,6 +18,7 @@ const ROLE_PERMISSIONS: Record<'Admin' | 'Manager' | 'Staff', Permission[]> = {
     'customer:view-all',  // 실제로는 App.tsx에서 자기 팀만 필터링됨
     'customer:assign',
     'team:view-own',
+    'member:create',  // 본인 팀에 Staff만 추가 가능
     'member:edit',
     'member:delete',
     'landing:manage',
@@ -107,4 +108,22 @@ export function getRoleDescription(role: 'Admin' | 'Manager' | 'Staff'): string 
     default:
       return '';
   }
+}
+
+/**
+ * 팀원 생성 권한 확인
+ * Admin: 모든 팀, 모든 역할 생성 가능
+ * Manager: 본인 팀에 Staff만 생성 가능
+ */
+export function canCreateMember(
+  profile: TeamMember | null,
+  targetTeamId: string,
+  targetRole: 'Admin' | 'Manager' | 'Staff'
+): boolean {
+  if (!profile) return false;
+  if (profile.role === 'Admin') return true;
+  if (profile.role === 'Manager') {
+    return profile.teamId === targetTeamId && targetRole === 'Staff';
+  }
+  return false;
 }

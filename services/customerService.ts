@@ -7,6 +7,8 @@ import {
   dbToCustomer,
   customerToDb,
 } from './transformers';
+import { notifyCustomerNew } from './notificationService';
+import { logLandingSubmission } from './activityLogService';
 
 // Fetch all customers with their history and memos
 export async function fetchCustomers(): Promise<Customer[]> {
@@ -80,6 +82,12 @@ export async function addCustomer(customer: Customer): Promise<{ customer: Custo
 
   // Add initial history log
   await addHistoryLog(data.id, '접수', '시스템을 통해 접수됨', 'System');
+
+  // 신규 고객 접수 알림 (Admin/Manager에게)
+  notifyCustomerNew(data.id, customer.name);
+
+  // 랜딩페이지 접수 활동 로그 (대시보드 실시간 활동에 표시)
+  logLandingSubmission({ ...customer, id: data.id }, !!existing);
 
   return {
     customer: dbToCustomer(data, [], []),

@@ -39,7 +39,7 @@ const KPICard: React.FC<KPICardProps> = ({
   // 변화율 표시 (전월 대비)
   const renderChange = () => {
     if (change === undefined || change === null) return (
-      <div className="h-6"></div>
+      <div className="h-4 md:h-6"></div>
     );
 
     const isPositive = change > 0;
@@ -59,9 +59,9 @@ const KPICard: React.FC<KPICardProps> = ({
     const absChange = Math.abs(change);
 
     return (
-      <div className={`flex items-center gap-1 px-2 py-1 rounded-full text-xs font-semibold ${badgeClass}`}>
-        <span>{arrow} {absChange > 0 ? absChange.toFixed(1) : ''}{changeLabel}</span>
-        <span className="text-[10px] opacity-80 font-normal">vs 전월</span>
+      <div className={`flex items-center gap-0.5 md:gap-1 px-1.5 md:px-2 py-0.5 md:py-1 rounded-full text-[10px] md:text-xs font-semibold ${badgeClass}`}>
+        <span>{arrow}{absChange > 0 ? absChange.toFixed(1) : ''}{changeLabel}</span>
+        <span className="hidden md:inline text-[10px] opacity-80 font-normal">vs 전월</span>
       </div>
     );
   };
@@ -77,7 +77,7 @@ const KPICard: React.FC<KPICardProps> = ({
 
     return (
       <span
-        className={`absolute -top-2 -right-2 px-2 py-0.5 text-xs font-bold rounded-full
+        className={`absolute -top-1.5 -right-1.5 md:-top-2 md:-right-2 px-1.5 md:px-2 py-0.5 text-[10px] md:text-xs font-bold rounded-full
                     ${badgeColor} shadow-lg animate-pulse z-10`}
       >
         {isPositive ? '+' : ''}{delta}
@@ -96,19 +96,25 @@ const KPICard: React.FC<KPICardProps> = ({
   };
 
   const cardContent = (
-    <div className="relative bg-white rounded-2xl p-6 shadow-card hover:shadow-card-hover transition-all duration-300 border border-slate-100 group">
+    <div className="relative bg-white rounded-xl md:rounded-2xl p-3 md:p-6 shadow-card hover:shadow-card-hover transition-all duration-300 border border-slate-100 group">
       {renderDeltaBadge()}
 
-      <div className="flex justify-between items-start mb-4">
-        <div className={`p-3 rounded-2xl ${getIconBgClass(iconColor)} group-hover:scale-110 transition-transform duration-300`}>
-          <Icon size={24} className={iconColor} strokeWidth={2} />
+      {/* 모바일: 아이콘+제목 인라인, 변화율 오른쪽 / 데스크톱: 기존 레이아웃 */}
+      <div className="flex justify-between items-center mb-2 md:mb-4">
+        <div className="flex items-center gap-1.5 md:block">
+          <div className={`p-1.5 md:p-3 rounded-lg md:rounded-2xl ${getIconBgClass(iconColor)} group-hover:scale-110 transition-transform duration-300`}>
+            <Icon className={`${iconColor} w-3.5 h-3.5 md:w-6 md:h-6`} strokeWidth={2} />
+          </div>
+          {/* 모바일에서만 제목 표시 */}
+          <span className="text-xs font-medium text-slate-500 md:hidden">{title}</span>
         </div>
         {renderChange()}
       </div>
 
-      <div className="flex flex-col gap-1">
-        <span className="text-sm font-medium text-slate-400">{title}</span>
-        <span className="text-3xl font-bold text-slate-800 tracking-tight">{formatValue()}</span>
+      <div className="flex flex-col gap-0.5 md:gap-1">
+        {/* 제목은 데스크톱에서만 */}
+        <span className="hidden md:block text-sm font-medium text-slate-400">{title}</span>
+        <span className="text-xl md:text-3xl font-bold text-slate-800 tracking-tight">{formatValue()}</span>
       </div>
     </div>
   );

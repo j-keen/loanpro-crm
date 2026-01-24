@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { HashRouter as Router, Routes, Route, Link, useLocation, Navigate } from 'react-router-dom';
-import { LayoutDashboard, Users, Settings, Database, LogOut, Link2 } from 'lucide-react';
+import { LayoutDashboard, Users, Settings, Database, LogOut, Link2, Menu } from 'lucide-react';
+import MobileDrawer from './components/MobileDrawer';
 import Dashboard from './components/Dashboard';
 import CustomerList from './components/CustomerList';
 import TeamManagement from './components/TeamManagement';
@@ -11,6 +12,7 @@ import Login from './components/Login';
 import LoadingSpinner from './components/ui/LoadingSpinner';
 import ErrorMessage from './components/ui/ErrorMessage';
 import Sidebar from './components/Sidebar';
+import NotificationCenter from './components/NotificationCenter';
 import { AuthProvider, useAuthContext } from './context/AuthContext';
 import { useCustomers } from './hooks/useCustomers';
 import { useTeams } from './hooks/useTeams';
@@ -122,6 +124,15 @@ const AuthenticatedApp: React.FC<AuthenticatedAppProps> = ({ userEmail, onSignOu
   const loading = customersLoading || teamsLoading || templatesLoading || brandingLoading;
   const error = customersError || teamsError || templatesError;
 
+  // Auto-refresh data every 5 minutes (hooks는 조건부 return 전에 위치해야 함)
+  useEffect(() => {
+    const interval = setInterval(() => {
+      refetchCustomers();
+      refetchTeams();
+    }, 5 * 60 * 1000);
+    return () => clearInterval(interval);
+  }, [refetchCustomers, refetchTeams]);
+
   if (loading) {
     return <LoadingSpinner fullScreen message="데이터 불러오는 중..." />;
   }
@@ -172,7 +183,7 @@ interface AppLayoutProps {
   customers: Customer[];
   teams: Team[];
   profile: TeamMember | null;
-  updateCustomer: (c: Customer) => Promise<void>;
+  updateCustomer: (c: Customer, historyLog?: { action: string, detail: string, agentName: string }) => Promise<void>;
   moveMember: (memberId: string, targetTeamId: string) => Promise<void>;
   addTeam: (name: string) => Promise<void>;
   addMember: (member: Omit<TeamMember, 'id'>) => Promise<TeamMember>;
@@ -197,6 +208,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({
   customers, teams, profile, updateCustomer, moveMember, addTeam, addMember, updateMember, deleteMember, deleteTeam, refreshTeams, refreshCustomers, bulkDeleteCustomers, bulkUpdateStatus, bulkUpdateAssignee, templates, addTemplate, updateTemplate, deleteTemplate, userEmail, onSignOut, branding
 }) => {
   const location = useLocation();
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // 동적 브라우저 탭 제목 설정
   useEffect(() => {
@@ -294,18 +306,28 @@ const AppLayout: React.FC<AppLayoutProps> = ({
   return (
     <div className="flex flex-col h-screen bg-slate-50 font-sans">
       {/* Modern Topbar */}
-      <header className="bg-white/90 backdrop-blur-md border-b border-slate-200/60 sticky top-0 z-50 h-16 shadow-[0_2px_4px_-1px_rgba(0,0,0,0.02)]">
-        <div className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 h-full flex items-center justify-between">
-          <div className="flex items-center gap-8">
+      <header className="bg-white/90 backdrop-blur-md border-b border-slate-200/60 sticky top-0 z-40 h-14 md:h-16 shadow-[0_2px_4px_-1px_rgba(0,0,0,0.02)]">
+        <div className="max-w-[1920px] mx-auto px-3 sm:px-4 md:px-6 lg:px-8 h-full flex items-center justify-between">
+          <div className="flex items-center gap-2 md:gap-8">
+            {/* Hamburger Menu - Mobile Only */}
+            <button
+              onClick={() => setIsMobileMenuOpen(true)}
+              className="p-2 -ml-1 text-slate-600 hover:bg-slate-100 rounded-lg md:hidden"
+              aria-label="메뉴 열기"
+            >
+              <Menu size={22} />
+            </button>
+
             <Link to="/" className="flex items-center gap-2 group">
               {branding.logoUrl ? (
-                <img src={branding.logoUrl} alt="Logo" className="h-8 w-auto object-contain transition-transform group-hover:scale-105" />
+                <img src={branding.logoUrl} alt="Logo" className="h-7 md:h-8 w-auto object-contain transition-transform group-hover:scale-105" />
               ) : (
-                <div className="bg-primary/10 p-2 rounded-lg text-primary transition-colors group-hover:bg-primary/20">
-                  <Database size={20} />
+                <div className="bg-primary/10 p-1.5 md:p-2 rounded-lg text-primary transition-colors group-hover:bg-primary/20">
+                  <Database size={18} className="md:hidden" />
+                  <Database size={20} className="hidden md:block" />
                 </div>
               )}
-              <span className="text-xl font-bold text-slate-900 tracking-tight">{branding.siteName || 'LoanPro'}</span>
+              <span className="text-lg md:text-xl font-bold text-slate-900 tracking-tight hidden sm:inline">{branding.siteName || 'LoanPro'}</span>
             </Link>
 
             <nav className="hidden md:flex items-center gap-1">
@@ -323,10 +345,13 @@ const AppLayout: React.FC<AppLayoutProps> = ({
             </nav>
           </div>
 
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-3 pl-4 border-l border-slate-200">
-              <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold shadow-sm ring-2 ring-white ${profile?.role === 'Admin' ? 'bg-rose-500' :
-                  profile?.role === 'Manager' ? 'bg-indigo-600' : 'bg-slate-500'
+          <div className="flex items-center gap-2 md:gap-4">
+            {/* 알림 센터 */}
+            <NotificationCenter memberId={profile?.id || null} />
+
+            <div className="hidden sm:flex items-center gap-2 md:gap-3 pl-2 md:pl-4 border-l border-slate-200">
+              <div className={`w-7 h-7 md:w-8 md:h-8 rounded-full flex items-center justify-center text-white text-xs font-bold shadow-sm ring-2 ring-white ${profile?.role === 'Admin' ? 'bg-rose-500' :
+                profile?.role === 'Manager' ? 'bg-indigo-600' : 'bg-slate-500'
                 }`}>
                 {profile?.name?.charAt(0) || 'U'}
               </div>
@@ -345,6 +370,18 @@ const AppLayout: React.FC<AppLayoutProps> = ({
           </div>
         </div>
       </header>
+
+      {/* Mobile Drawer */}
+      <MobileDrawer
+        isOpen={isMobileMenuOpen}
+        onClose={() => setIsMobileMenuOpen(false)}
+        profile={profile}
+        branding={branding}
+        canAccessLandingManagement={canAccessLandingManagement}
+        canAccessTeamManagement={canAccessTeamManagement}
+        canAccessAdminTools={canAccessAdminTools}
+        onSignOut={handleSignOut}
+      />
 
       {/* Main Content Area */}
       <main className="flex-1 overflow-auto relative">
@@ -402,8 +439,8 @@ const NavLink = ({ to, icon, label, active }: { to: string; icon: React.ReactNod
   <Link
     to={to}
     className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-all duration-200 text-sm font-medium ${active
-        ? 'bg-primary text-white shadow-md shadow-primary/20'
-        : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900 line-clamp-1'
+      ? 'bg-primary text-white shadow-md shadow-primary/20'
+      : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900 line-clamp-1'
       }`}
   >
     {icon}

@@ -139,6 +139,8 @@ export interface SiteBranding {
   pageTitle: string;          // 브라우저 탭 제목
   logoUrl: string | null;     // 로고 이미지 URL
   faviconUrl: string | null;  // 파비콘 URL
+  loginTitle?: string;        // 로그인 화면 제목
+  loginSubtitle?: string;     // 로그인 화면 부제목
 }
 
 // 공지사항 타입
@@ -172,4 +174,100 @@ export interface NoticeRead {
   noticeId: string;
   memberId: string;
   readAt: string;
+}
+
+// 로그인 이력 타입
+export interface LoginHistoryRecord {
+  id: string;
+  user_id: string;
+  ip_address: string;
+  user_agent: string;
+  logged_in_at: string;
+  created_at: string;
+}
+
+// User Agent 파싱 결과 타입
+export interface ParsedUserAgent {
+  browser: string;
+  os: string;
+  device: 'desktop' | 'mobile' | 'tablet';
+}
+
+// 로그인 이력 날짜 필터 타입
+export type LoginHistoryDateFilter = 'today' | 'week' | 'month' | 'all';
+
+// 활동 로그 타입
+export type ActivityActionType =
+  | 'login'
+  | 'logout'
+  | 'customer_create'
+  | 'customer_update'
+  | 'customer_delete'
+  | 'status_change'
+  | 'assignment_change'
+  | 'memo_add'
+  | 'memo_update'
+  | 'memo_delete'
+  | 'team_create'
+  | 'member_create'
+  | 'member_delete'
+  | 'landing_submission';
+
+export type ActivityCategory = 'auth' | 'customer' | 'team' | 'system';
+export type ActivityEntityType = 'customer' | 'team_member' | 'team' | 'landing_template';
+
+export interface ActivityLog {
+  id: string;
+  teamMemberId: string | null;
+  teamId: string | null;
+  authUserId: string | null;
+  actionType: ActivityActionType;
+  actionCategory: ActivityCategory;
+  entityType: ActivityEntityType | null;
+  entityId: string | null;
+  entityName: string | null;
+  detail: string;
+  detailJson: ActivityDetailJson | null;
+  ipAddress: string | null;
+  userAgent: string | null;
+  createdAt: string;
+  // 조인된 필드 (표시용)
+  memberName?: string;
+  teamName?: string;
+}
+
+export interface ActivityDetailJson {
+  before?: Record<string, unknown>;
+  after?: Record<string, unknown>;
+  changedFields?: string[];
+  // 팀/팀원 관련 추가 필드
+  teamName?: string;
+  memberName?: string;
+  memberRole?: string;
+  // 랜딩 접수 관련 필드
+  source?: string;
+  isDuplicate?: boolean;
+}
+
+// 알림 타입
+export type NotificationType =
+  | 'customer_new'      // 신규 고객 접수
+  | 'assignment'        // 담당자 배정
+  | 'status_change'     // 상태 변경
+  | 'team_change'       // 팀원 추가/삭제
+  | 'notice';           // 공지사항
+
+export type NotificationEntityType = 'customer' | 'notice' | 'team';
+
+export interface Notification {
+  id: string;
+  recipientMemberId: string;
+  title: string;
+  message: string;
+  notificationType: NotificationType;
+  entityType: NotificationEntityType | null;
+  entityId: string | null;
+  isRead: boolean;
+  readAt: string | null;
+  createdAt: string;
 }

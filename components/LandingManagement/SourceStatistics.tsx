@@ -72,7 +72,24 @@ const SourceStatistics: React.FC<SourceStatisticsProps> = ({ customers }) => {
       {/* Time Filter */}
       <div className="flex items-center justify-between">
         <h3 className="text-lg font-semibold text-slate-700">접수처별 유입 현황</h3>
-        <div className="flex bg-slate-100 p-1 rounded-lg">
+
+        {/* Mobile: Dropdown */}
+        <select
+          className="sm:hidden px-3 py-2 bg-slate-100 border border-slate-200
+                     rounded-lg text-sm font-medium text-slate-700
+                     focus:outline-none focus:ring-2 focus:ring-blue-500"
+          value={timeFilter}
+          onChange={(e) => setTimeFilter(e.target.value as DateFilterType)}
+        >
+          <option value="today">오늘</option>
+          <option value="week">1주일</option>
+          <option value="month">당월</option>
+          <option value="prevMonth">전월</option>
+          <option value="all">전체</option>
+        </select>
+
+        {/* Desktop: Button group */}
+        <div className="hidden sm:flex bg-slate-100 p-1 rounded-lg">
           {(['today', 'week', 'month', 'prevMonth', 'all'] as const).map(filter => (
             <button
               key={filter}
@@ -95,42 +112,51 @@ const SourceStatistics: React.FC<SourceStatisticsProps> = ({ customers }) => {
         </div>
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-3 gap-4">
+      {/* Summary Cards - Mobile: vertical stack with horizontal layout, Desktop: 3 columns */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         {/* Card 1: 총 접수 건수 */}
-        <div className="bg-gradient-to-br from-blue-50 to-blue-100 rounded-xl p-5 border border-blue-100">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-sm text-blue-600 font-medium mb-1">총 접수 건수</p>
-              <p className="text-3xl font-bold text-blue-700">{total.toLocaleString()}</p>
+        <div className="bg-gradient-to-br from-blue-50 to-blue-100 rounded-xl p-4 sm:p-5 border border-blue-100">
+          <div className="flex items-center sm:items-start justify-between gap-3">
+            <div className="sm:hidden p-2 bg-blue-200/50 rounded-lg">
+              <Users size={20} className="text-blue-600" />
             </div>
-            <div className="p-2.5 bg-blue-200/50 rounded-lg">
+            <div className="flex-1 sm:flex-none text-right sm:text-left">
+              <p className="text-sm text-blue-600 font-medium mb-0.5 sm:mb-1">총 접수 건수</p>
+              <p className="text-2xl sm:text-3xl font-bold text-blue-700">{total.toLocaleString()}</p>
+            </div>
+            <div className="hidden sm:block p-2.5 bg-blue-200/50 rounded-lg">
               <Users size={22} className="text-blue-600" />
             </div>
           </div>
         </div>
         {/* Card 2: 접수처 수 */}
-        <div className="bg-gradient-to-br from-slate-50 to-slate-100 rounded-xl p-5 border border-slate-200">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-sm text-slate-600 font-medium mb-1">접수처 수</p>
-              <p className="text-3xl font-bold text-slate-700">{sourceData.length}</p>
+        <div className="bg-gradient-to-br from-slate-50 to-slate-100 rounded-xl p-4 sm:p-5 border border-slate-200">
+          <div className="flex items-center sm:items-start justify-between gap-3">
+            <div className="sm:hidden p-2 bg-slate-200/50 rounded-lg">
+              <Tag size={20} className="text-slate-600" />
             </div>
-            <div className="p-2.5 bg-slate-200/50 rounded-lg">
+            <div className="flex-1 sm:flex-none text-right sm:text-left">
+              <p className="text-sm text-slate-600 font-medium mb-0.5 sm:mb-1">접수처 수</p>
+              <p className="text-2xl sm:text-3xl font-bold text-slate-700">{sourceData.length}</p>
+            </div>
+            <div className="hidden sm:block p-2.5 bg-slate-200/50 rounded-lg">
               <Tag size={22} className="text-slate-600" />
             </div>
           </div>
         </div>
         {/* Card 3: 최다 유입처 */}
-        <div className="bg-gradient-to-br from-indigo-50 to-indigo-100 rounded-xl p-5 border border-indigo-100">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-sm text-indigo-600 font-medium mb-1">최다 유입처</p>
-              <p className="text-3xl font-bold text-indigo-700 truncate">
+        <div className="bg-gradient-to-br from-indigo-50 to-indigo-100 rounded-xl p-4 sm:p-5 border border-indigo-100">
+          <div className="flex items-center sm:items-start justify-between gap-3">
+            <div className="sm:hidden p-2 bg-indigo-200/50 rounded-lg">
+              <Trophy size={20} className="text-indigo-600" />
+            </div>
+            <div className="flex-1 sm:flex-none text-right sm:text-left">
+              <p className="text-sm text-indigo-600 font-medium mb-0.5 sm:mb-1">최다 유입처</p>
+              <p className="text-2xl sm:text-3xl font-bold text-indigo-700 truncate">
                 {sourceData[0]?.name || '-'}
               </p>
             </div>
-            <div className="p-2.5 bg-indigo-200/50 rounded-lg">
+            <div className="hidden sm:block p-2.5 bg-indigo-200/50 rounded-lg">
               <Trophy size={22} className="text-indigo-600" />
             </div>
           </div>

@@ -43,6 +43,7 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [selectedMemberId, setSelectedMemberId] = useState<string>('');
+  const [mobileView, setMobileView] = useState<'form' | 'preview'>('form');
 
   const [form, setForm] = useState<FormData>({
     name: '',
@@ -261,11 +262,35 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
           </button>
         </div>
 
+        {/* Mobile View Toggle - md 미만에서만 표시 */}
+        <div className="md:hidden flex border-b border-slate-200">
+          <button
+            onClick={() => setMobileView('form')}
+            className={`flex-1 py-3 text-sm font-medium transition-colors ${
+              mobileView === 'form'
+                ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50/50'
+                : 'text-slate-500'
+            }`}
+          >
+            설정
+          </button>
+          <button
+            onClick={() => setMobileView('preview')}
+            className={`flex-1 py-3 text-sm font-medium transition-colors ${
+              mobileView === 'preview'
+                ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50/50'
+                : 'text-slate-500'
+            }`}
+          >
+            미리보기
+          </button>
+        </div>
+
         {/* Content - 2 Columns */}
         <div className="flex-1 overflow-hidden flex flex-col md:flex-row">
 
           {/* Left Column: Preview Area */}
-          <div className="w-full md:w-5/12 bg-slate-100 p-6 overflow-y-auto flex flex-col items-center justify-center border-r border-slate-200">
+          <div className={`w-full md:w-5/12 bg-slate-100 p-4 md:p-6 overflow-y-auto flex-col items-center justify-start md:justify-center border-r border-slate-200 ${mobileView === 'form' ? 'hidden md:flex' : 'flex'}`}>
             <h3 className="text-sm font-medium text-slate-500 mb-4">
               {activeTab === 'basic' ? '랜딩페이지 미리보기' : '완료 모달 미리보기'}
             </h3>
@@ -286,7 +311,7 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
                   </div>
 
                   {/* Landing Page Content */}
-                  <div className="bg-gradient-to-br from-blue-500 to-indigo-700 p-4 min-h-[400px]">
+                  <div className="bg-gradient-to-br from-blue-500 to-indigo-700 p-4 min-h-[320px] md:min-h-[400px]">
                     <div className="bg-white rounded-lg p-4 shadow-lg mt-4">
                       {/* Preview Header */}
                       <div className="text-center mb-6">
@@ -322,7 +347,8 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
                   </div>
                 </div>
 
-                <div className="mt-6 flex flex-col gap-2 w-full max-w-[320px]">
+                {/* URL Actions - 데스크톱: 미리보기 아래, 모바일: 하단 고정 */}
+                <div className="hidden md:flex mt-6 flex-col gap-2 w-full max-w-[320px]">
                   <button
                     onClick={handleCopy}
                     className={`flex items-center justify-center gap-2 px-4 py-2 rounded-lg font-medium transition-all text-sm w-full ${copied
@@ -339,6 +365,27 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
                   >
                     <ExternalLink size={14} />
                     새 탭에서 실제 화면 보기
+                  </button>
+                </div>
+
+                {/* Mobile: 하단 고정 URL 버튼 */}
+                <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 p-4 flex gap-2 shadow-lg z-10">
+                  <button
+                    onClick={handleCopy}
+                    className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-lg font-medium transition-all text-sm ${copied
+                      ? 'bg-green-500 text-white'
+                      : 'bg-blue-600 text-white hover:bg-blue-700'
+                      }`}
+                  >
+                    {copied ? <Check size={16} /> : <Copy size={16} />}
+                    {copied ? '복사됨' : '링크 복사'}
+                  </button>
+                  <button
+                    onClick={handleOpenNewTab}
+                    className="flex items-center justify-center gap-2 px-4 py-3 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg text-sm transition-colors"
+                  >
+                    <ExternalLink size={16} />
+                    새 탭
                   </button>
                 </div>
               </>
@@ -393,7 +440,7 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
           </div>
 
           {/* Right Column: Edit Form */}
-          <div className="w-full md:w-7/12 flex flex-col overflow-hidden">
+          <div className={`w-full md:w-7/12 flex-col overflow-hidden ${mobileView === 'preview' ? 'hidden md:flex' : 'flex'}`}>
             {/* Tab Navigation */}
             <div className="flex border-b border-slate-200 bg-white px-6 pt-4">
               <button
@@ -592,8 +639,8 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
           </div>
         </div>
 
-        {/* Footer Actions */}
-        <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
+        {/* Footer Actions - 모바일 미리보기 탭에서는 숨김 */}
+        <div className={`px-6 py-4 border-t border-slate-200 bg-slate-50 items-center justify-between ${mobileView === 'preview' ? 'hidden md:flex' : 'flex'}`}>
           <div className="flex items-center gap-2">
             {mode === 'edit' && onDelete && (
               <button

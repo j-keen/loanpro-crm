@@ -47,7 +47,7 @@ const AlertPanel: React.FC<AlertPanelProps> = ({ alerts, title = '주요 알림'
 
   if (alerts.length === 0) {
     return (
-      <div className="bg-white rounded-lg border border-slate-200 p-5 shadow-sm h-full flex flex-col justify-center">
+      <div className="bg-white rounded-lg border border-slate-200 p-5 shadow-sm md:h-full flex flex-col justify-center">
         <h3 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2 justify-center">
           <Bell size={16} className="text-slate-400" />
           {title}
@@ -58,7 +58,7 @@ const AlertPanel: React.FC<AlertPanelProps> = ({ alerts, title = '주요 알림'
   }
 
   return (
-    <div className="bg-white rounded-lg border border-slate-200 shadow-sm h-full flex flex-col overflow-hidden">
+    <div className="bg-white rounded-lg border border-slate-200 shadow-sm md:h-full flex flex-col overflow-hidden">
       <div className="p-5 pb-3 border-b border-slate-50 flex-shrink-0">
         <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
           <Bell size={16} className="text-slate-400" />
@@ -68,7 +68,7 @@ const AlertPanel: React.FC<AlertPanelProps> = ({ alerts, title = '주요 알림'
           </span>
         </h3>
       </div>
-      <div className="p-5 pt-3 space-y-3 flex-1 overflow-y-auto custom-scrollbar">
+      <div className="p-4 md:p-5 pt-3 space-y-2.5 md:space-y-3 md:flex-1 md:overflow-y-auto custom-scrollbar">
         {alerts.map((alert) => (
           <div
             key={alert.id}

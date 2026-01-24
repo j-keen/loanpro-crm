@@ -130,10 +130,11 @@ export function useTeams(): UseTeamsReturn {
     }
   }, []);
 
-  const addTeam = useCallback(async (name: string): Promise<void> => {
+  const addTeam = useCallback(async (name: string): Promise<Team> => {
     try {
       const newTeam = await addTeamService(name);
       setTeams(prevTeams => [...prevTeams, newTeam]);
+      return newTeam;  // 추가된 팀 반환
     } catch (err) {
       setError(err instanceof Error ? err.message : '팀 추가에 실패했습니다');
       throw err;

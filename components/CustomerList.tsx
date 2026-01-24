@@ -1,19 +1,22 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Customer, CustomerCategory, CustomerStatus, DateFilterType, Team, ColorValue, TeamMember } from '../types';
 import { CATEGORY_COLORS, STATUS_COLORS } from '../constants';
-import { Search, Filter, Settings, ChevronLeft, ChevronRight, Maximize2, X, Trash2, CheckSquare, ArrowUp, ArrowDown, MoveUp, MoveDown, Columns, Eye, EyeOff, Palette, RotateCcw, Loader2 } from 'lucide-react';
+import { Search, Filter, Settings, ChevronLeft, ChevronRight, Maximize2, X, Trash2, CheckSquare, ArrowUp, ArrowDown, MoveUp, MoveDown, Columns, Eye, EyeOff, Palette, RotateCcw, Loader2, SlidersHorizontal } from 'lucide-react';
 import CustomerDetail from './CustomerDetail';
+import MobileFilterModal from './MobileFilterModal';
 import { useAuthContext } from '../context/AuthContext';
 import { useGlobalSettings } from '../hooks/useGlobalSettings';
+import { logStatusChange, logAssignmentChange, logCustomerDelete } from '../services/activityLogService';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, horizontalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { useIntersectionObserver } from '../hooks/useIntersectionObserver';
 
 interface CustomerListProps {
   customers: Customer[];
   teams: Team[];
   profile: TeamMember | null;
-  onUpdate: (c: Customer) => Promise<void>;
+  onUpdate: (c: Customer, historyLog?: { action: string, detail: string, agentName: string }) => Promise<void>;
   onBulkDelete: (ids: string[]) => Promise<{ success: string[]; failed: Array<{ id: string; error: string }> }>;
   onBulkUpdateStatus: (ids: string[], status: CustomerStatus) => Promise<{ success: string[]; failed: Array<{ id: string; error: string }> }>;
   onBulkUpdateAssignee: (ids: string[], teamId: string | null, memberId?: string | null) => Promise<{ success: string[]; failed: Array<{ id: string; error: string }> }>;
@@ -104,6 +107,94 @@ const SortableColumnHeader: React.FC<SortableColumnHeaderProps> = ({ id, label, 
   );
 };
 
+// Mobile Card Component
+interface CustomerCardProps {
+  customer: Customer;
+  isSelected: boolean;
+  onSelect: (e: React.MouseEvent) => void;
+  onClick: () => void;
+  categoryStyle?: { backgroundColor: string; color: string };
+  statusStyle?: { backgroundColor: string; color: string };
+  memberName: string;
+  isUnprocessed: boolean;
+}
+
+const CustomerCard: React.FC<CustomerCardProps> = ({
+  customer, isSelected, onSelect, onClick, categoryStyle, statusStyle, memberName, isUnprocessed
+}) => (
+  <div
+    onClick={onClick}
+    className={`p-3 border rounded-lg mb-2 transition-all active:scale-[0.99] ${customer.isDuplicate ? 'border-red-300 bg-red-50' : 'border-gray-200 bg-white'
+      } ${isSelected ? 'ring-2 ring-blue-500 border-blue-300' : ''}`}
+  >
+    <div className="flex items-start gap-3">
+      {/* Checkbox */}
+      <input
+        type="checkbox"
+        checked={isSelected}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelect(e);
+        }}
+        onChange={() => { }}
+        className="mt-1 w-5 h-5 text-blue-600 flex-shrink-0"
+      />
+
+      {/* Main Info */}
+      <div className="flex-1 min-w-0">
+        {/* Top Row: Name + Badges */}
+        <div className="flex items-center gap-2 flex-wrap mb-1">
+          <span className={`font-semibold truncate ${isUnprocessed ? 'text-gray-400' : 'text-gray-900'}`}>
+            {isUnprocessed ? '[-]' : customer.name}
+          </span>
+          {customer.isDuplicate && (
+            <span className="text-[10px] bg-red-600 text-white px-1.5 py-0.5 rounded">중복</span>
+          )}
+        </div>
+
+        {/* Phone */}
+        <div className="text-sm text-gray-600 mb-1">{customer.phone}</div>
+
+        {/* Meta Row */}
+        <div className="text-xs text-gray-400 flex items-center gap-2 flex-wrap">
+          <span>{customer.source}</span>
+          <span>|</span>
+          <span>{new Date(customer.createdAt).toLocaleDateString()}</span>
+          {memberName !== '-' && (
+            <>
+              <span>|</span>
+              <span className="text-blue-600">{memberName}</span>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Right: Status Badges + Amount */}
+      <div className="flex flex-col items-end gap-1 flex-shrink-0">
+        <span
+          className={`px-2 py-0.5 rounded text-xs border ${!categoryStyle ? CATEGORY_COLORS[customer.category] : ''}`}
+          style={categoryStyle}
+        >
+          {customer.category}
+        </span>
+        {!isUnprocessed && (
+          <span
+            className={`px-2 py-0.5 rounded text-xs font-semibold ${!statusStyle ? STATUS_COLORS[customer.status] : ''}`}
+            style={statusStyle}
+          >
+            {customer.status}
+          </span>
+        )}
+        {customer.neededAmount > 0 && (
+          <span className="text-xs font-bold text-blue-700">
+            {Math.floor(customer.neededAmount / 10000).toLocaleString()}만원
+          </span>
+        )}
+      </div>
+    </div>
+  </div>
+);
+
 const CustomerList: React.FC<CustomerListProps> = ({
   customers,
   teams,
@@ -140,6 +231,31 @@ const CustomerList: React.FC<CustomerListProps> = ({
   const [pageSize, setPageSize] = useState(25);
   const [isColorModalOpen, setIsColorModalOpen] = useState(false);
   const [isVisibilityMenuOpen, setIsVisibilityMenuOpen] = useState(false);
+
+  // Mobile responsive state
+  const [isMobile, setIsMobile] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(20);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  const observerOptions = useMemo(() => ({
+    threshold: 0.1,
+    rootMargin: '100px',
+    enabled: isMobile,  // 모바일에서만 무한 스크롤 활성화
+  }), [isMobile]);
+
+  const [sentinelRef, isIntersecting] = useIntersectionObserver(observerOptions);
+
+  useEffect(() => {
+    const checkMobile = () => setIsMobile(window.innerWidth < 768);
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
+
+  // 필터 변경 시 visibleCount 리셋 (무한 스크롤 초기화)
+  useEffect(() => {
+    setVisibleCount(20);
+  }, [customers, searchText, dateFilter, statusFilter, categoryFilter, assignedTeamFilter, assignedMemberFilter, amountRange]);
 
   // 컬럼 순서/너비 - localStorage에 개인별 저장
   const STORAGE_KEY = `customerList_columnLayout_${user?.id || 'default'}`;
@@ -238,6 +354,13 @@ const CustomerList: React.FC<CustomerListProps> = ({
   const [customDateRange, setCustomDateRange] = useState({ start: '', end: '' });
   const [isCustomDateOpen, setIsCustomDateOpen] = useState(false);
 
+  // 상세 필터 (모바일용)
+  const [categoryFilter, setCategoryFilter] = useState<CustomerCategory[]>([]);
+  const [assignedTeamFilter, setAssignedTeamFilter] = useState<string | null>(null);
+  const [assignedMemberFilter, setAssignedMemberFilter] = useState<string | null>(null);
+  const [amountRange, setAmountRange] = useState<{ min: number | null; max: number | null }>({ min: null, max: null });
+  const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
+
   // Bulk selection state
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkActionOpen, setBulkActionOpen] = useState(false);
@@ -246,7 +369,10 @@ const CustomerList: React.FC<CustomerListProps> = ({
   // Reset selection when page or filters change
   useEffect(() => {
     setSelectedIds(new Set());
-  }, [page, dateFilter, statusFilter, searchText]);
+    setVisibleCount(20); // 필터 변경시 스크롤 초기화
+  }, [page, dateFilter, statusFilter, searchText, categoryFilter, assignedTeamFilter, assignedMemberFilter, amountRange]);
+
+
 
 
 
@@ -299,7 +425,30 @@ const CustomerList: React.FC<CustomerListProps> = ({
       result = result.filter(c => statusFilter.includes(c.status));
     }
 
-    // 4. Sorting
+    // 4. Category Filter (상세 필터)
+    if (categoryFilter.length > 0) {
+      result = result.filter(c => categoryFilter.includes(c.category));
+    }
+
+    // 5. Assigned Team Filter (상세 필터)
+    if (assignedTeamFilter) {
+      result = result.filter(c => c.assignedTeamId === assignedTeamFilter);
+    }
+
+    // 6. Assigned Member Filter (상세 필터)
+    if (assignedMemberFilter) {
+      result = result.filter(c => c.assignedMemberId === assignedMemberFilter);
+    }
+
+    // 7. Amount Range Filter (상세 필터)
+    if (amountRange.min !== null) {
+      result = result.filter(c => c.neededAmount >= amountRange.min!);
+    }
+    if (amountRange.max !== null) {
+      result = result.filter(c => c.neededAmount <= amountRange.max!);
+    }
+
+    // 8. Sorting
     if (sortConfig) {
       result = [...result].sort((a, b) => { // Create a copy to sort
         const directionMultiplier = sortConfig.direction === 'asc' ? 1 : -1;
@@ -320,7 +469,20 @@ const CustomerList: React.FC<CustomerListProps> = ({
     }
 
     return result;
-  }, [customers, searchText, dateFilter, statusFilter, customDateRange, sortConfig]);
+  }, [customers, searchText, dateFilter, statusFilter, customDateRange, sortConfig, categoryFilter, assignedTeamFilter, assignedMemberFilter, amountRange]);
+
+  // Infinite Scroll Effect
+  useEffect(() => {
+    if (isIntersecting && isMobile && visibleCount < filteredCustomers.length) {
+      setLoadingMore(true);
+      // 약간의 지연을 주어 자연스러운 로딩 효과 (선택사항, 필요없으면 바로 적용)
+      const timer = setTimeout(() => {
+        setVisibleCount((prev) => Math.min(prev + 20, filteredCustomers.length));
+        setLoadingMore(false);
+      }, 300);
+      return () => clearTimeout(timer);
+    }
+  }, [isIntersecting, isMobile, filteredCustomers.length, visibleCount]);
 
   // Keyboard Navigation for Modal
   useEffect(() => {
@@ -346,13 +508,33 @@ const CustomerList: React.FC<CustomerListProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [selectedCustomerId, filteredCustomers]);
 
-  // Pagination Logic
+  // Pagination Logic (Desktop)
   const totalPages = Math.max(1, Math.ceil(filteredCustomers.length / pageSize));
-  const currentData = filteredCustomers.slice((page - 1) * pageSize, page * pageSize);
+
+  // Data slicing based on view mode
+  const currentData = useMemo(() => {
+    if (isMobile) {
+      return filteredCustomers.slice(0, visibleCount);
+    }
+    return filteredCustomers.slice((page - 1) * pageSize, page * pageSize);
+  }, [isMobile, filteredCustomers, page, pageSize, visibleCount]);
 
   const handlePageChange = (newPage: number) => {
     if (newPage > 0 && newPage <= totalPages) setPage(newPage);
   };
+
+  // 활성 필터 개수 계산 (모바일 필터 버튼 배지용)
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (dateFilter !== 'all') count++;
+    count += statusFilter.length;
+    count += categoryFilter.length;
+    if (assignedTeamFilter) count++;
+    if (assignedMemberFilter) count++;
+    if (amountRange.min !== null) count++;
+    if (amountRange.max !== null) count++;
+    return count;
+  }, [dateFilter, statusFilter, categoryFilter, assignedTeamFilter, assignedMemberFilter, amountRange]);
 
   // Member ID -> Name 매핑 (성능 최적화)
   const memberMap = useMemo(() => {
@@ -566,24 +748,44 @@ const CustomerList: React.FC<CustomerListProps> = ({
   return (
     <div className="h-full flex flex-col bg-white">
       {/* Top Controls: Filter & Search */}
-      <div className="p-4 border-b border-gray-200 bg-gray-50">
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
+      <div className="p-3 md:p-4 border-b border-gray-200 bg-gray-50">
+        <div className="flex flex-wrap items-center justify-between gap-2 md:gap-4 mb-3 md:mb-4">
 
-          {/* Active Filter Indicators */}
+          {/* Filter Controls */}
           <div className="flex items-center gap-2 flex-1 flex-wrap">
-            <div className="flex items-center gap-2 bg-white px-3 py-2 border rounded-md shadow-sm">
-              <Search size={16} className="text-gray-400" />
+            {/* Search Input */}
+            <div className="flex items-center gap-2 bg-white px-3 py-2 border rounded-md shadow-sm flex-1 md:flex-initial">
+              <Search size={16} className="text-gray-400 flex-shrink-0" />
               <input
                 type="text"
-                placeholder="이름, 번호, 접수처 검색"
-                className="outline-none text-sm w-48"
+                placeholder="이름, 번호, 접수처"
+                className="outline-none text-sm md:text-base w-full md:w-40"
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
               />
             </div>
 
-            {/* Date Filter Buttons */}
-            <div className="flex bg-white rounded-md shadow-sm border p-0.5">
+            {/* Date Filter - Mobile: Select, Desktop: Buttons */}
+            <select
+              value={dateFilter}
+              onChange={(e) => {
+                const val = e.target.value as DateFilterType;
+                setDateFilter(val);
+                if (val === 'custom') {
+                  setIsCustomDateOpen(true);
+                } else {
+                  setIsCustomDateOpen(false);
+                  setCustomDateRange({ start: '', end: '' });
+                }
+              }}
+              className="md:hidden border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white"
+            >
+              {Object.entries(DATE_FILTER_LABELS).map(([key, label]) => (
+                <option key={key} value={key}>{label}</option>
+              ))}
+            </select>
+
+            <div className="hidden md:flex bg-white rounded-md shadow-sm border p-0.5">
               {(['today', 'week', 'month', 'prevMonth', 'custom', 'all'] as const).map(f => {
                 if (f === 'custom') {
                   return (
@@ -643,7 +845,6 @@ const CustomerList: React.FC<CustomerListProps> = ({
                     onClick={() => {
                       setDateFilter(f);
                       setIsCustomDateOpen(false);
-                      // Reset custom date range when switching to other filters
                       setCustomDateRange({ start: '', end: '' });
                     }}
                     className={`px-3 py-1.5 text-xs font-medium rounded ${dateFilter === f ? 'bg-blue-50 text-blue-600' : 'text-gray-600 hover:bg-gray-100'}`}
@@ -654,10 +855,53 @@ const CustomerList: React.FC<CustomerListProps> = ({
               })}
             </div>
 
+            {/* Custom Date Popup for Mobile */}
+            {isMobile && isCustomDateOpen && (
+              <>
+                <div className="fixed inset-0 z-40 bg-black/30" onClick={() => setIsCustomDateOpen(false)} />
+                <div className="fixed left-4 right-4 top-1/2 -translate-y-1/2 bg-white border border-gray-200 shadow-xl rounded-lg p-4 z-50 flex flex-col gap-3">
+                  <h4 className="font-semibold text-gray-800">기간 선택</h4>
+                  <div className="flex flex-col gap-2">
+                    <label className="text-xs font-semibold text-gray-700">시작일</label>
+                    <input
+                      type="date"
+                      value={customDateRange.start}
+                      onChange={(e) => setCustomDateRange(prev => ({ ...prev, start: e.target.value }))}
+                      className="border rounded px-3 py-2 text-base w-full"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <label className="text-xs font-semibold text-gray-700">종료일</label>
+                    <input
+                      type="date"
+                      value={customDateRange.end}
+                      onChange={(e) => setCustomDateRange(prev => ({ ...prev, end: e.target.value }))}
+                      className="border rounded px-3 py-2 text-base w-full"
+                    />
+                  </div>
+                  <button
+                    onClick={() => setIsCustomDateOpen(false)}
+                    className="w-full py-2 bg-blue-600 text-white rounded-lg font-medium"
+                  >
+                    적용
+                  </button>
+                </div>
+              </>
+            )}
 
+            {/* Status Filter - Mobile: Select, Desktop: Buttons */}
+            <select
+              value={statusFilter[0] || ''}
+              onChange={(e) => setStatusFilter(e.target.value ? [e.target.value as CustomerStatus] : [])}
+              className="md:hidden border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white"
+            >
+              <option value="">전체 상태</option>
+              {Object.values(CustomerStatus).map(status => (
+                <option key={status} value={status}>{status}</option>
+              ))}
+            </select>
 
-            {/* Status Multi-Select */}
-            <div className="flex gap-1">
+            <div className="hidden md:flex gap-1">
               {Object.values(CustomerStatus).map(status => (
                 <button
                   key={status}
@@ -675,7 +919,8 @@ const CustomerList: React.FC<CustomerListProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          {/* Desktop only controls */}
+          <div className="hidden md:flex items-center gap-2">
             <button
               onClick={() => setIsColumnEditMode(!isColumnEditMode)}
               className={`p-2 rounded-md transition-colors ${isColumnEditMode ? 'bg-blue-100 text-blue-600' : 'text-gray-600 hover:bg-gray-200'}`}
@@ -748,8 +993,8 @@ const CustomerList: React.FC<CustomerListProps> = ({
           </div>
         </div>
 
-        {/* Current Active Filters Display */}
-        <div className="flex flex-wrap items-center justify-between gap-4 mt-2">
+        {/* Current Active Filters Display - Hidden on mobile */}
+        <div className="hidden md:flex flex-wrap items-center justify-between gap-4 mt-2">
           <div className="text-xs text-gray-600 flex gap-2 items-center flex-1">
             <Filter size={14} className="text-gray-700" />
             <span className="font-semibold text-gray-700">현재 필터:</span>
@@ -777,106 +1022,389 @@ const CustomerList: React.FC<CustomerListProps> = ({
             <span className="text-xs font-bold text-slate-700">총 {filteredCustomers.length}건</span>
           </div>
         </div>
+
+        {/* Mobile Summary with Filter Button */}
+        <div className="flex md:hidden items-center justify-between mt-2">
+          <span className="text-xs font-bold text-slate-700">총 {filteredCustomers.length}건</span>
+          <button
+            onClick={() => setIsMobileFilterOpen(true)}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm font-medium text-gray-700"
+          >
+            <SlidersHorizontal size={14} />
+            상세 필터
+            {activeFilterCount > 0 && (
+              <span className="bg-blue-600 text-white text-xs px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Mobile Active Filter Badges */}
+        {isMobile && activeFilterCount > 0 && (
+          <div className="flex flex-wrap gap-1.5 mt-2">
+            {dateFilter !== 'all' && (
+              <span className="filter-badge inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-800 rounded-full text-xs">
+                기간: {DATE_FILTER_LABELS[dateFilter]}
+                <button
+                  onClick={() => { setDateFilter('all'); setCustomDateRange({ start: '', end: '' }); }}
+                  className="hover:bg-blue-200 rounded-full p-0.5"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
+            {statusFilter.map(s => (
+              <span key={s} className="filter-badge inline-flex items-center gap-1 px-2 py-1 bg-purple-100 text-purple-800 rounded-full text-xs">
+                {s}
+                <button
+                  onClick={() => setStatusFilter(prev => prev.filter(x => x !== s))}
+                  className="hover:bg-purple-200 rounded-full p-0.5"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+            {categoryFilter.map(c => (
+              <span key={c} className="filter-badge inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-800 rounded-full text-xs">
+                {c}
+                <button
+                  onClick={() => setCategoryFilter(prev => prev.filter(x => x !== c))}
+                  className="hover:bg-green-200 rounded-full p-0.5"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+            {assignedTeamFilter && (
+              <span className="filter-badge inline-flex items-center gap-1 px-2 py-1 bg-orange-100 text-orange-800 rounded-full text-xs">
+                팀: {teams.find(t => t.id === assignedTeamFilter)?.name}
+                <button
+                  onClick={() => { setAssignedTeamFilter(null); setAssignedMemberFilter(null); }}
+                  className="hover:bg-orange-200 rounded-full p-0.5"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
+            {assignedMemberFilter && (
+              <span className="filter-badge inline-flex items-center gap-1 px-2 py-1 bg-orange-100 text-orange-800 rounded-full text-xs">
+                담당: {memberMap.get(assignedMemberFilter)}
+                <button
+                  onClick={() => setAssignedMemberFilter(null)}
+                  className="hover:bg-orange-200 rounded-full p-0.5"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
+            {amountRange.min !== null && (
+              <span className="filter-badge inline-flex items-center gap-1 px-2 py-1 bg-indigo-100 text-indigo-800 rounded-full text-xs">
+                {(amountRange.min / 10000).toLocaleString()}만원~
+                <button
+                  onClick={() => setAmountRange(prev => ({ ...prev, min: null }))}
+                  className="hover:bg-indigo-200 rounded-full p-0.5"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
+            {amountRange.max !== null && (
+              <span className="filter-badge inline-flex items-center gap-1 px-2 py-1 bg-indigo-100 text-indigo-800 rounded-full text-xs">
+                ~{(amountRange.max / 10000).toLocaleString()}만원
+                <button
+                  onClick={() => setAmountRange(prev => ({ ...prev, max: null }))}
+                  className="hover:bg-indigo-200 rounded-full p-0.5"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Bulk Action Toolbar - 인라인 버튼 방식 */}
+      {/* Bulk Action Toolbar - Desktop: inline, Mobile: fixed bottom */}
       {selectedIds.size > 0 && (
-        <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border-t border-b border-blue-200 px-4 py-2 flex items-center gap-4 shadow-sm z-20">
-          {/* 선택 카운트 */}
-          <div className="flex items-center gap-2 pr-4 border-r border-blue-200">
-            <CheckSquare size={18} className="text-blue-600" />
-            <span className="text-sm font-bold text-blue-800">
-              {selectedIds.size}건 선택
-            </span>
-          </div>
+        <>
+          {/* Desktop Bulk Action Toolbar */}
+          <div className="hidden md:flex bg-gradient-to-r from-blue-50 to-indigo-50 border-t border-b border-blue-200 px-4 py-2 items-center gap-4 shadow-sm z-20">
+            {/* 선택 카운트 */}
+            <div className="flex items-center gap-2 pr-4 border-r border-blue-200">
+              <CheckSquare size={18} className="text-blue-600" />
+              <span className="text-sm font-bold text-blue-800">
+                {selectedIds.size}건 선택
+              </span>
+            </div>
 
-          {/* 상태 변경 드롭다운 */}
-          <div className="relative">
-            <select
-              onChange={(e) => {
-                if (!e.target.value) return;
-                executeBulkAction(
-                  () => onBulkUpdateStatus(Array.from(selectedIds), e.target.value as CustomerStatus),
-                  '상태 변경'
-                );
-                e.target.value = '';
-              }}
-              disabled={bulkLoading}
-              className="appearance-none bg-white border border-gray-300 rounded-lg px-3 py-1.5 pr-8 text-sm font-medium text-gray-700 hover:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-200 cursor-pointer disabled:opacity-50"
-            >
-              <option value="">상태 변경 ▾</option>
-              {Object.values(CustomerStatus).map(status => (
-                <option key={status} value={status}>{status}</option>
-              ))}
-            </select>
-          </div>
-
-          {/* 담당자 변경 드롭다운 */}
-          {canChangeAssignee && (
+            {/* 상태 변경 드롭다운 */}
             <div className="relative">
               <select
-                onChange={(e) => {
+                onChange={async (e) => {
                   if (!e.target.value) return;
-                  const [teamId, memberId] = e.target.value.split('|');
-                  executeBulkAction(
-                    () => onBulkUpdateAssignee(Array.from(selectedIds), teamId, memberId || null),
-                    '담당자 변경'
+                  const newStatus = e.target.value as CustomerStatus;
+                  const targetIds = Array.from(selectedIds);
+                  const targetCustomers = customers.filter(c => targetIds.includes(c.id));
+
+                  await executeBulkAction(
+                    async () => {
+                      const result = await onBulkUpdateStatus(targetIds, newStatus);
+                      if (profile && result.success.length > 0) {
+                        try {
+                          for (const id of result.success) {
+                            const customer = targetCustomers.find(c => c.id === id);
+                            if (customer) {
+                              await logStatusChange(profile, customer, customer.status, newStatus);
+                            }
+                          }
+                        } catch (logErr) {
+                          console.error('[ActivityLog] Failed to log bulk status change:', logErr);
+                        }
+                      }
+                      return result;
+                    },
+                    '상태 변경'
                   );
                   e.target.value = '';
                 }}
                 disabled={bulkLoading}
                 className="appearance-none bg-white border border-gray-300 rounded-lg px-3 py-1.5 pr-8 text-sm font-medium text-gray-700 hover:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-200 cursor-pointer disabled:opacity-50"
               >
-                <option value="">담당자 변경 ▾</option>
-                {teams.map(team => (
-                  <optgroup key={team.id} label={team.name}>
-                    <option value={`${team.id}|`}>{team.name} (팀 전체)</option>
-                    {team.members.map(member => (
-                      <option key={member.id} value={`${team.id}|${member.id}`}>
-                        └ {member.name}
-                      </option>
-                    ))}
-                  </optgroup>
+                <option value="">상태 변경 ▾</option>
+                {Object.values(CustomerStatus).map(status => (
+                  <option key={status} value={status}>{status}</option>
                 ))}
               </select>
             </div>
-          )}
 
-          {/* 삭제 버튼 */}
-          {canDelete && (
+            {/* 담당자 변경 드롭다운 */}
+            {canChangeAssignee && (
+              <div className="relative">
+                <select
+                  onChange={async (e) => {
+                    if (!e.target.value) return;
+                    const [teamId, memberId] = e.target.value.split('|');
+                    const targetIds = Array.from(selectedIds);
+                    const targetCustomers = customers.filter(c => targetIds.includes(c.id));
+                    const allMembers = teams.flatMap(t => t.members);
+                    const newAssigneeName = memberId ? allMembers.find(m => m.id === memberId)?.name || null : null;
+
+                    await executeBulkAction(
+                      async () => {
+                        const result = await onBulkUpdateAssignee(targetIds, teamId, memberId || null);
+                        if (profile && result.success.length > 0) {
+                          try {
+                            for (const id of result.success) {
+                              const customer = targetCustomers.find(c => c.id === id);
+                              if (customer) {
+                                const oldAssigneeName = allMembers.find(m => m.id === customer.assignedMemberId)?.name || null;
+                                await logAssignmentChange(profile, customer, oldAssigneeName, newAssigneeName, memberId || null);
+                              }
+                            }
+                          } catch (logErr) {
+                            console.error('[ActivityLog] Failed to log bulk assignment change:', logErr);
+                          }
+                        }
+                        return result;
+                      },
+                      '담당자 변경'
+                    );
+                    e.target.value = '';
+                  }}
+                  disabled={bulkLoading}
+                  className="appearance-none bg-white border border-gray-300 rounded-lg px-3 py-1.5 pr-8 text-sm font-medium text-gray-700 hover:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-200 cursor-pointer disabled:opacity-50"
+                >
+                  <option value="">담당자 변경 ▾</option>
+                  {teams.map(team => (
+                    <optgroup key={team.id} label={team.name}>
+                      <option value={`${team.id}|`}>{team.name} (팀 전체)</option>
+                      {team.members.map(member => (
+                        <option key={member.id} value={`${team.id}|${member.id}`}>
+                          └ {member.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {/* 삭제 버튼 */}
+            {canDelete && (
+              <button
+                onClick={async () => {
+                  const targetIds = Array.from(selectedIds);
+                  const targetCustomers = customers.filter(c => targetIds.includes(c.id));
+
+                  await executeBulkAction(
+                    async () => {
+                      const result = await onBulkDelete(targetIds);
+                      if (profile && result.success.length > 0) {
+                        try {
+                          for (const id of result.success) {
+                            const customer = targetCustomers.find(c => c.id === id);
+                            if (customer) {
+                              await logCustomerDelete(profile, customer.id, customer.name);
+                            }
+                          }
+                        } catch (logErr) {
+                          console.error('[ActivityLog] Failed to log bulk delete:', logErr);
+                        }
+                      }
+                      return result;
+                    },
+                    '삭제',
+                    true,
+                    `선택한 ${selectedIds.size}명의 고객을 삭제하시겠습니까?\n\n⚠️ 이 작업은 되돌릴 수 없으며, 관련된 모든 데이터가 삭제됩니다.`
+                  );
+                }}
+                disabled={bulkLoading}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 border border-red-200 text-red-600 rounded-lg text-sm font-medium hover:bg-red-100 hover:border-red-300 transition-colors disabled:opacity-50"
+              >
+                <Trash2 size={14} />
+                삭제
+              </button>
+            )}
+
+            {bulkLoading && (
+              <div className="flex items-center gap-2 text-sm text-blue-600">
+                <Loader2 size={14} className="animate-spin" />
+                처리 중...
+              </div>
+            )}
+
+            <div className="flex-1" />
             <button
-              onClick={() => executeBulkAction(
-                () => onBulkDelete(Array.from(selectedIds)),
-                '삭제',
-                true,
-                `선택한 ${selectedIds.size}명의 고객을 삭제하시겠습니까?\n\n⚠️ 이 작업은 되돌릴 수 없으며, 관련된 모든 데이터가 삭제됩니다.`
-              )}
-              disabled={bulkLoading}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 border border-red-200 text-red-600 rounded-lg text-sm font-medium hover:bg-red-100 hover:border-red-300 transition-colors disabled:opacity-50"
+              onClick={() => setSelectedIds(new Set())}
+              className="flex items-center gap-1 px-3 py-1.5 text-sm text-gray-500 hover:text-gray-700 hover:bg-white/50 rounded-lg transition-colors"
             >
-              <Trash2 size={14} />
-              삭제
+              <X size={14} />
+              선택 해제
             </button>
-          )}
+          </div>
 
-          {/* 로딩 표시 */}
-          {bulkLoading && (
-            <div className="flex items-center gap-2 text-sm text-blue-600">
-              <Loader2 size={14} className="animate-spin" />
-              처리 중...
+          {/* Mobile Bulk Action Bar - Fixed bottom */}
+          <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t shadow-xl z-50 p-3 pb-safe">
+            <div className="flex items-center justify-between mb-2">
+              <span className="font-bold text-blue-800">{selectedIds.size}건 선택</span>
+              <button onClick={() => setSelectedIds(new Set())} className="p-1 text-gray-400">
+                <X size={18} />
+              </button>
             </div>
-          )}
+            <div className="flex gap-2">
+              {/* 상태 변경 */}
+              <select
+                onChange={async (e) => {
+                  if (!e.target.value) return;
+                  const newStatus = e.target.value as CustomerStatus;
+                  const targetIds = Array.from(selectedIds);
+                  const targetCustomers = customers.filter(c => targetIds.includes(c.id));
 
-          {/* 선택 해제 버튼 - 오른쪽 끝 */}
-          <div className="flex-1" />
-          <button
-            onClick={() => setSelectedIds(new Set())}
-            className="flex items-center gap-1 px-3 py-1.5 text-sm text-gray-500 hover:text-gray-700 hover:bg-white/50 rounded-lg transition-colors"
-          >
-            <X size={14} />
-            선택 해제
-          </button>
-        </div>
+                  await executeBulkAction(
+                    async () => {
+                      const result = await onBulkUpdateStatus(targetIds, newStatus);
+                      if (profile && result.success.length > 0) {
+                        for (const id of result.success) {
+                          const customer = targetCustomers.find(c => c.id === id);
+                          if (customer) await logStatusChange(profile, customer, customer.status, newStatus);
+                        }
+                      }
+                      return result;
+                    },
+                    '상태 변경'
+                  );
+                  e.target.value = '';
+                }}
+                disabled={bulkLoading}
+                className="flex-1 border border-gray-300 rounded-lg px-3 py-2.5 text-sm bg-white disabled:opacity-50"
+              >
+                <option value="">상태 변경</option>
+                {Object.values(CustomerStatus).map(status => (
+                  <option key={status} value={status}>{status}</option>
+                ))}
+              </select>
+
+              {/* 담당자 변경 - Manager+ */}
+              {canChangeAssignee && (
+                <select
+                  onChange={async (e) => {
+                    if (!e.target.value) return;
+                    const [teamId, memberId] = e.target.value.split('|');
+                    const targetIds = Array.from(selectedIds);
+                    const targetCustomers = customers.filter(c => targetIds.includes(c.id));
+                    const allMembers = teams.flatMap(t => t.members);
+                    const newAssigneeName = memberId ? allMembers.find(m => m.id === memberId)?.name || null : null;
+
+                    await executeBulkAction(
+                      async () => {
+                        const result = await onBulkUpdateAssignee(targetIds, teamId, memberId || null);
+                        if (profile && result.success.length > 0) {
+                          for (const id of result.success) {
+                            const customer = targetCustomers.find(c => c.id === id);
+                            if (customer) {
+                              const oldAssigneeName = allMembers.find(m => m.id === customer.assignedMemberId)?.name || null;
+                              await logAssignmentChange(profile, customer, oldAssigneeName, newAssigneeName, memberId || null);
+                            }
+                          }
+                        }
+                        return result;
+                      },
+                      '담당자 변경'
+                    );
+                    e.target.value = '';
+                  }}
+                  disabled={bulkLoading}
+                  className="flex-1 border border-gray-300 rounded-lg px-3 py-2.5 text-sm bg-white disabled:opacity-50"
+                >
+                  <option value="">담당자</option>
+                  {teams.map(team => (
+                    <optgroup key={team.id} label={team.name}>
+                      {team.members.map(member => (
+                        <option key={member.id} value={`${team.id}|${member.id}`}>{member.name}</option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              )}
+
+              {/* 삭제 - Admin only */}
+              {canDelete && (
+                <button
+                  onClick={async () => {
+                    const targetIds = Array.from(selectedIds);
+                    const targetCustomers = customers.filter(c => targetIds.includes(c.id));
+
+                    await executeBulkAction(
+                      async () => {
+                        const result = await onBulkDelete(targetIds);
+                        if (profile && result.success.length > 0) {
+                          for (const id of result.success) {
+                            const customer = targetCustomers.find(c => c.id === id);
+                            if (customer) await logCustomerDelete(profile, customer.id, customer.name);
+                          }
+                        }
+                        return result;
+                      },
+                      '삭제',
+                      true,
+                      `${selectedIds.size}명 삭제?`
+                    );
+                  }}
+                  disabled={bulkLoading}
+                  className="p-2.5 bg-red-50 text-red-600 rounded-lg disabled:opacity-50"
+                >
+                  <Trash2 size={18} />
+                </button>
+              )}
+            </div>
+            {bulkLoading && (
+              <div className="flex items-center justify-center gap-2 mt-2 text-sm text-blue-600">
+                <Loader2 size={14} className="animate-spin" />
+                처리 중...
+              </div>
+            )}
+          </div>
+        </>
       )}
 
       {/* Edit Mode Active Banner */}
@@ -898,108 +1426,161 @@ const CustomerList: React.FC<CustomerListProps> = ({
         </div>
       )}
 
-      {/* Table Area */}
-      <div className="flex-1 overflow-auto custom-scrollbar relative">
-        <table className="w-full text-sm text-left border-collapse table-fixed">
-          <thead className="bg-gray-100 text-gray-600 font-medium sticky top-0 z-10 shadow-sm">
-            {isColumnEditMode ? (
-              <DndContext
-                sensors={sensors}
-                collisionDetection={closestCenter}
-                onDragEnd={handleDragEnd}
-              >
-                <SortableContext
-                  items={columnOrder.filter(id => visibleColumns.includes(id))}
-                  strategy={horizontalListSortingStrategy}
-                >
-                  <tr>
-                    <th className="px-4 py-3 border-b border-gray-200 w-12 text-center bg-gray-100">
-                      <div className="w-4 h-4 bg-gray-300 rounded mx-auto" />
-                    </th>
-                    {columnOrder.filter(id => visibleColumns.includes(id)).map(colId => {
-                      const col = AVAILABLE_COLUMNS.find(c => c.id === colId);
-                      if (!col) return null;
-                      return (
-                        <SortableColumnHeader
-                          key={colId}
-                          id={colId}
-                          label={col.label}
-                          width={columnWidths[colId] || (colId === 'name' || colId === 'category' ? 120 : 'auto')}
-                          onResizeStart={(e) => handleResizeStart(colId, e)}
-                        />
-                      );
-                    })}
-                  </tr>
-                </SortableContext>
-              </DndContext>
-            ) : (
-              <tr>
-                {/* Checkbox column */}
-                <th className="px-4 py-3 border-b border-gray-200 w-12 text-center">
-                  <input
-                    type="checkbox"
-                    checked={allCurrentPageSelected}
-                    ref={(input) => {
-                      if (input) {
-                        input.indeterminate = someCurrentPageSelected && !allCurrentPageSelected;
-                      }
-                    }}
-                    onChange={handleSelectAll}
-                    className="w-4 h-4 text-blue-600 cursor-pointer"
-                    title="전체 선택/해제"
-                  />
-                </th>
-                {columnOrder.filter(id => visibleColumns.includes(id)).map(colId => {
-                  const col = AVAILABLE_COLUMNS.find(c => c.id === colId);
-                  if (!col) return null;
-                  return (
-                    <th
-                      key={colId}
-                      className="px-4 py-3 border-b border-gray-200 whitespace-nowrap text-center cursor-pointer hover:bg-gray-200 transition-colors"
-                      style={{ width: columnWidths[colId] || (colId === 'name' || colId === 'category' ? 120 : 'auto') }}
-                      onClick={() => handleColumnSort(colId)}
-                    >
-                      <div className="flex items-center justify-center gap-1">
-                        {col.label}
-                        {sortConfig?.key === colId && (
-                          sortConfig.direction === 'asc' ? <ArrowUp size={14} /> : <ArrowDown size={14} />
-                        )}
-                      </div>
-                    </th>
-                  );
-                })}
-              </tr>
-            )}
-          </thead>
-          <tbody className="divide-y divide-gray-100">
-            {currentData.map((customer) => (
-              <tr
-                key={customer.id}
-                onClick={() => setSelectedCustomerId(customer.id)}
-                className={`hover:bg-blue-50 cursor-pointer transition-colors ${customer.isDuplicate ? 'bg-red-50' : ''}`}
-              >
-                {/* Checkbox column */}
-                <td className="px-4 py-2.5 text-center" onClick={(e) => e.stopPropagation()}>
-                  <input
-                    type="checkbox"
-                    checked={selectedIds.has(customer.id)}
-                    onChange={(e) => handleRowSelect(customer.id, e as any)}
-                    className="w-4 h-4 text-blue-600 cursor-pointer"
-                  />
-                </td>
-                {columnOrder.filter(id => visibleColumns.includes(id)).map(colId => (
-                  <td key={colId} className="px-4 py-2.5 text-center truncate">
-                    {renderCell(customer, colId)}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {/* Mobile Card View with Infinite Scroll */}
+      {isMobile && (
+        <div className="flex-1 overflow-auto p-3 pb-20 touch-scroll mobile-scrollbar-hide">
+          {currentData.length === 0 ? (
+            <div className="text-center py-10 text-gray-500">
+              <p>검색 결과가 없습니다</p>
+            </div>
+          ) : (
+            <>
+              {currentData.map((customer) => {
+                const categoryStyle = customCategoryColors[customer.category]
+                  ? { backgroundColor: customCategoryColors[customer.category].bg, color: customCategoryColors[customer.category].text }
+                  : undefined;
+                const statusStyle = customStatusColors[customer.status]
+                  ? { backgroundColor: customStatusColors[customer.status].bg, color: customStatusColors[customer.status].text }
+                  : undefined;
 
-      {/* Pagination Footer */}
-      <div className="p-4 border-t border-gray-200 bg-white flex items-center justify-center">
+                return (
+                  <CustomerCard
+                    key={customer.id}
+                    customer={customer}
+                    isSelected={selectedIds.has(customer.id)}
+                    onSelect={(e) => handleRowSelect(customer.id, e)}
+                    onClick={() => setSelectedCustomerId(customer.id)}
+                    categoryStyle={categoryStyle}
+                    statusStyle={statusStyle}
+                    memberName={getMemberName(customer.assignedMemberId)}
+                    isUnprocessed={isUnprocessedCustomer(customer)}
+                  />
+                );
+              })}
+
+              {/* 모바일 무한 스크롤 Sentinel */}
+              {visibleCount < filteredCustomers.length && (
+                <div
+                  ref={sentinelRef}
+                  className="py-6 flex flex-col items-center justify-center text-gray-500 gap-2"
+                >
+                  <Loader2 className="animate-spin text-blue-500" size={24} />
+                  <span className="text-xs">더 불러오는 중...</span>
+                </div>
+              )}
+
+              {/* 총 건수 표시 */}
+              <div className="py-2 text-center text-xs text-gray-400">
+                총 {filteredCustomers.length}건
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Desktop Table View */}
+      {!isMobile && (
+        <div className="flex-1 overflow-auto custom-scrollbar relative">
+          <table className="w-full text-sm text-left border-collapse table-fixed">
+            <thead className="bg-gray-100 text-gray-600 font-medium sticky top-0 z-10 shadow-sm">
+              {isColumnEditMode ? (
+                <DndContext
+                  sensors={sensors}
+                  collisionDetection={closestCenter}
+                  onDragEnd={handleDragEnd}
+                >
+                  <SortableContext
+                    items={columnOrder.filter(id => visibleColumns.includes(id))}
+                    strategy={horizontalListSortingStrategy}
+                  >
+                    <tr>
+                      <th className="px-4 py-3 border-b border-gray-200 w-12 text-center bg-gray-100">
+                        <div className="w-4 h-4 bg-gray-300 rounded mx-auto" />
+                      </th>
+                      {columnOrder.filter(id => visibleColumns.includes(id)).map(colId => {
+                        const col = AVAILABLE_COLUMNS.find(c => c.id === colId);
+                        if (!col) return null;
+                        return (
+                          <SortableColumnHeader
+                            key={colId}
+                            id={colId}
+                            label={col.label}
+                            width={columnWidths[colId] || (colId === 'name' || colId === 'category' ? 120 : 'auto')}
+                            onResizeStart={(e) => handleResizeStart(colId, e)}
+                          />
+                        );
+                      })}
+                    </tr>
+                  </SortableContext>
+                </DndContext>
+              ) : (
+                <tr>
+                  <th className="px-4 py-3 border-b border-gray-200 w-12 text-center">
+                    <input
+                      type="checkbox"
+                      checked={allCurrentPageSelected}
+                      ref={(input) => {
+                        if (input) {
+                          input.indeterminate = someCurrentPageSelected && !allCurrentPageSelected;
+                        }
+                      }}
+                      onChange={handleSelectAll}
+                      className="w-4 h-4 text-blue-600 cursor-pointer"
+                      title="전체 선택/해제"
+                    />
+                  </th>
+                  {columnOrder.filter(id => visibleColumns.includes(id)).map(colId => {
+                    const col = AVAILABLE_COLUMNS.find(c => c.id === colId);
+                    if (!col) return null;
+                    return (
+                      <th
+                        key={colId}
+                        className="px-4 py-3 border-b border-gray-200 whitespace-nowrap text-center cursor-pointer hover:bg-gray-200 transition-colors"
+                        style={{ width: columnWidths[colId] || (colId === 'name' || colId === 'category' ? 120 : 'auto') }}
+                        onClick={() => handleColumnSort(colId)}
+                      >
+                        <div className="flex items-center justify-center gap-1">
+                          {col.label}
+                          {sortConfig?.key === colId && (
+                            sortConfig.direction === 'asc' ? <ArrowUp size={14} /> : <ArrowDown size={14} />
+                          )}
+                        </div>
+                      </th>
+                    );
+                  })}
+                </tr>
+              )}
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {currentData.map((customer) => (
+                <tr
+                  key={customer.id}
+                  onClick={() => setSelectedCustomerId(customer.id)}
+                  className={`hover:bg-blue-50 cursor-pointer transition-colors ${customer.isDuplicate ? 'bg-red-50' : ''}`}
+                >
+                  <td className="px-4 py-2.5 text-center" onClick={(e) => e.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(customer.id)}
+                      onChange={(e) => handleRowSelect(customer.id, e as any)}
+                      className="w-4 h-4 text-blue-600 cursor-pointer"
+                    />
+                  </td>
+                  {columnOrder.filter(id => visibleColumns.includes(id)).map(colId => (
+                    <td key={colId} className="px-4 py-2.5 text-center truncate">
+                      {renderCell(customer, colId)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Pagination Footer - Responsive */}
+      {/* Desktop Pagination */}
+      <div className="hidden md:flex p-4 border-t border-gray-200 bg-white items-center justify-center">
         <div className="flex items-center gap-1">
           <button
             onClick={() => handlePageChange(page - 1)}
@@ -1037,6 +1618,8 @@ const CustomerList: React.FC<CustomerListProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Mobile Pagination - 무한스크롤로 대체되어 제거됨 */}
 
       {/* Color Settings Modal */}
       {isColorModalOpen && (
@@ -1205,13 +1788,24 @@ const CustomerList: React.FC<CustomerListProps> = ({
         </div>
       )}
 
-      {/* Customer Detail Modal */}
+      {/* Customer Detail Modal - Responsive */}
       {selectedCustomerId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={() => setSelectedCustomerId(null)}>
+        <div
+          className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/50 backdrop-blur-sm"
+          onClick={() => setSelectedCustomerId(null)}
+        >
           <div
-            className="bg-white rounded-xl shadow-2xl w-full max-w-5xl h-[90%] overflow-hidden flex flex-col relative animate-in fade-in zoom-in duration-200"
+            className={`
+              bg-white w-full overflow-hidden flex flex-col relative
+              rounded-t-2xl max-h-[95vh]
+              md:rounded-xl md:max-w-5xl md:h-[90%] md:mx-4
+              animate-in slide-in-from-bottom md:fade-in md:zoom-in-95 duration-200
+            `}
             onClick={e => e.stopPropagation()}
           >
+            {/* Mobile drag handle */}
+            <div className="md:hidden w-12 h-1.5 bg-gray-300 rounded-full mx-auto my-2 flex-shrink-0" />
+
             {(() => {
               const customer = customers.find(c => c.id === selectedCustomerId);
               if (!customer) return null;
@@ -1242,6 +1836,30 @@ const CustomerList: React.FC<CustomerListProps> = ({
           </div>
         </div>
       )}
+
+      {/* Mobile Filter Modal */}
+      <MobileFilterModal
+        isOpen={isMobileFilterOpen}
+        onClose={() => setIsMobileFilterOpen(false)}
+        dateFilter={dateFilter}
+        statusFilter={statusFilter}
+        customDateRange={customDateRange}
+        categoryFilter={categoryFilter}
+        assignedTeamFilter={assignedTeamFilter}
+        assignedMemberFilter={assignedMemberFilter}
+        amountRange={amountRange}
+        onApplyFilters={(filters) => {
+          setDateFilter(filters.dateFilter);
+          setStatusFilter(filters.statusFilter);
+          setCustomDateRange(filters.customDateRange);
+          setCategoryFilter(filters.categoryFilter);
+          setAssignedTeamFilter(filters.assignedTeamFilter);
+          setAssignedMemberFilter(filters.assignedMemberFilter);
+          setAmountRange(filters.amountRange);
+        }}
+        teams={teams}
+        activeFilterCount={activeFilterCount}
+      />
     </div>
   );
 };

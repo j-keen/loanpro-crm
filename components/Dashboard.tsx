@@ -1,12 +1,13 @@
 import React, { useMemo, useState, useCallback } from 'react';
-import { Customer, CustomerStatus, DateFilterType, TeamMember, Team } from '../types';
-import { FileText, CheckCircle, AlertTriangle, TrendingUp, Clock, RefreshCw, Users, ChevronDown } from 'lucide-react';
+import { Customer, CustomerStatus, DateFilterType, TeamMember, Team, ActivityLog } from '../types';
+import { FileText, CheckCircle, AlertTriangle, TrendingUp, RefreshCw, Users, ChevronDown } from 'lucide-react';
 import { KPICard, AlertPanel, AlertItem, ActivityFeed, ActivityItem, StatsTable, TeamStats, MemberStats, NoticeBoard, UrgentNoticeModal } from './Dashboard/index';
 // import { GroupedStatCard } from './Dashboard/GroupedStatCard'; // Reverted
 import { useNotices } from '../hooks/useNotices';
 import { useDashboardPolling } from '../hooks/useDashboardPolling';
 import { useDashboardDelta } from '../hooks/useDashboardDelta';
 import { useRealtimeTrigger } from '../hooks/useRealtimeTrigger';
+import { useActivityLogs } from '../hooks/useActivityLogs';
 
 interface DashboardProps {
   customers: Customer[];
@@ -109,18 +110,7 @@ const Dashboard: React.FC<DashboardProps> = ({ customers, profile, teams = [], m
     const blacklist = filteredData.filter(c => c.category === '사고자(블랙)').length;
     const completionRate = total > 0 ? (completed / total) * 100 : 0;
 
-    const completedCustomers = filteredData.filter(c => c.status === CustomerStatus.Completed && c.updatedAt);
-    let avgDays = 0;
-    if (completedCustomers.length > 0) {
-      const totalDays = completedCustomers.reduce((sum, c) => {
-        const created = new Date(c.createdAt);
-        const updated = new Date(c.updatedAt);
-        const diff = (updated.getTime() - created.getTime()) / (1000 * 60 * 60 * 24);
-        return sum + Math.max(0, diff);
-      }, 0);
-      avgDays = totalDays / completedCustomers.length;
-    }
-    return { total, completed, potential, blacklist, completionRate, avgDays };
+    return { total, completed, potential, blacklist, completionRate };
   }, [filteredData]);
 
   const prevStats = useMemo(() => {
@@ -130,16 +120,7 @@ const Dashboard: React.FC<DashboardProps> = ({ customers, profile, teams = [], m
     const blacklist = prevMonthData.filter(c => c.category === '사고자(블랙)').length;
     const completionRate = total > 0 ? (completed / total) * 100 : 0;
 
-    const completedCustomers = prevMonthData.filter(c => c.status === CustomerStatus.Completed && c.updatedAt);
-    let avgDays = 0;
-    if (completedCustomers.length > 0) {
-      const totalDays = completedCustomers.reduce((sum, c) => {
-        const diff = (new Date(c.updatedAt!).getTime() - new Date(c.createdAt).getTime()) / 86400000;
-        return sum + Math.max(0, diff);
-      }, 0);
-      avgDays = totalDays / completedCustomers.length;
-    }
-    return { total, completed, potential, blacklist, completionRate, avgDays };
+    return { total, completed, potential, blacklist, completionRate };
   }, [prevMonthData]);
 
   const changes = useMemo(() => {
@@ -150,7 +131,6 @@ const Dashboard: React.FC<DashboardProps> = ({ customers, profile, teams = [], m
       potential: calcChange(stats.potential, prevStats.potential),
       blacklist: calcChange(stats.blacklist, prevStats.blacklist),
       completionRate: stats.completionRate - prevStats.completionRate,
-      avgDays: prevStats.avgDays - stats.avgDays,
     };
   }, [stats, prevStats]);
 
@@ -211,21 +191,50 @@ const Dashboard: React.FC<DashboardProps> = ({ customers, profile, teams = [], m
     });
   }, [members, filteredData, effectiveRole, effectiveTeamId]);
 
-  // Activities
+  // Activities (새 activity_logs 테이블 사용)
+  // Staff는 team 카테고리 제외 (팀 관련 활동 조회 불가)
+  const {
+    activities: activityLogs,
+    loading: activitiesLoading,
+    hasMore: activitiesHasMore,
+    loadMore: loadMoreActivities,
+  } = useActivityLogs({
+    limit: 20,
+    autoRefresh: true,
+    actionCategories: isStaff ? ['auth', 'customer'] : undefined,
+  });
+
+  // ActivityLog를 ActivityItem 형식으로 변환
   const activities = useMemo((): ActivityItem[] => {
-    const items: ActivityItem[] = [];
-    const relevant = effectiveRole === 'Admin' ? customers : filteredData;
-    relevant.slice(0, 30).forEach(customer => {
-      customer.history?.slice(0, 1).forEach(h => {
-        items.push({
-          id: h.id, timestamp: h.date, memberName: h.agentName || '시스템',
-          action: h.action.includes('상태') ? 'status_change' : h.action.includes('메모') ? 'memo_add' : h.action.includes('등록') ? 'customer_add' : 'customer_edit',
-          detail: h.detail
-        });
-      });
+    return activityLogs.map((log: ActivityLog): ActivityItem => {
+      // action_type을 ActivityItem의 action으로 매핑
+      const actionMap: Record<string, ActivityItem['action']> = {
+        login: 'login',
+        logout: 'logout',
+        customer_create: 'customer_add',
+        customer_update: 'customer_edit',
+        customer_delete: 'customer_delete',
+        status_change: 'status_change',
+        assignment_change: 'assignment',
+        memo_add: 'memo_add',
+        memo_update: 'memo_add',
+        memo_delete: 'customer_edit',
+        team_create: 'team_add',
+        member_create: 'member_add',
+        member_delete: 'member_delete',
+        landing_submission: 'landing_submission',
+      };
+
+      return {
+        id: log.id,
+        timestamp: log.createdAt,
+        memberName: log.memberName || (log.actionType === 'landing_submission' ? '랜딩접수' : '시스템'),
+        teamName: log.teamName,
+        action: actionMap[log.actionType] || 'customer_edit',
+        detail: log.detail,
+      };
     });
-    return items.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()).slice(0, 15);
-  }, [customers, filteredData, effectiveRole]);
+  }, [activityLogs]);
 
   // View Options
   const getDashboardTitle = () => {
@@ -246,57 +255,56 @@ const Dashboard: React.FC<DashboardProps> = ({ customers, profile, teams = [], m
   }, [isAdmin, teams, members]);
 
   return (
-    <div className="p-6 h-full flex flex-col bg-slate-50/50 overflow-hidden">
-      {/* 1. Top Bar */}
-      <div className="flex items-center justify-between mb-5 flex-shrink-0">
-        <div className="flex items-center gap-3">
-          <h2 className="text-2xl font-bold text-slate-800 tracking-tight">{getDashboardTitle()}</h2>
-          {previewMode && <button onClick={() => setPreviewMode(null)} className="text-xs text-rose-600 font-bold bg-rose-50 px-2 py-1 rounded-md">미리보기 종료</button>}
+    <div className="p-3 md:p-6 h-full flex flex-col bg-slate-50/50 overflow-y-auto md:overflow-hidden">
+      {/* 1. Top Bar - Responsive */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 md:mb-5 flex-shrink-0 gap-2 sm:gap-0">
+        <div className="flex items-center gap-2 md:gap-3">
+          <h2 className="text-lg md:text-2xl font-bold text-slate-800 tracking-tight">{getDashboardTitle()}</h2>
+          {previewMode && <button onClick={() => setPreviewMode(null)} className="text-[10px] md:text-xs text-rose-600 font-bold bg-rose-50 px-1.5 md:px-2 py-0.5 md:py-1 rounded-md">종료</button>}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 md:gap-2 overflow-x-auto scrollbar-hide">
           {isAdmin && (
-            <div className="relative group z-30">
-              <button className="flex items-center gap-2 px-3 py-1.5 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50">
-                뷰 변경 <ChevronDown size={14} />
+            <div className="relative group z-30 flex-shrink-0">
+              <button className="flex items-center gap-1 md:gap-2 px-2 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 whitespace-nowrap">
+                <span className="hidden sm:inline">뷰 변경</span><span className="sm:hidden">뷰</span> <ChevronDown size={12} className="md:w-[14px] md:h-[14px]" />
               </button>
-              <div className="absolute right-0 top-full mt-1 w-48 bg-white border border-slate-200 rounded-xl shadow-xl p-1 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all">
+              <div className="absolute right-0 top-full mt-1 w-40 md:w-48 bg-white border border-slate-200 rounded-xl shadow-xl p-1 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all">
                 {previewOptions.map((opt, i) => (
                   <button key={i} onClick={() => opt.role === 'Admin' ? setPreviewMode(null) : setPreviewMode({ role: opt.role, teamId: opt.teamId, memberId: opt.memberId })}
-                    className="w-full text-left px-3 py-2 text-xs rounded-lg hover:bg-slate-50 text-slate-700 font-medium">
+                    className="w-full text-left px-2 md:px-3 py-1.5 md:py-2 text-[10px] md:text-xs rounded-lg hover:bg-slate-50 text-slate-700 font-medium">
                     {opt.label}
                   </button>
                 ))}
               </div>
             </div>
           )}
-          <div className="flex bg-white border border-slate-200 p-1 rounded-lg shadow-sm">
+          <div className="flex bg-white border border-slate-200 p-0.5 md:p-1 rounded-lg shadow-sm flex-shrink-0">
             {(['today', 'week', 'month', 'all'] as const).map(f => (
-              <button key={f} onClick={() => setTimeFilter(f)} className={`px-3 py-1.5 text-xs font-bold rounded-md transition-all ${timeFilter === f ? 'bg-slate-800 text-white shadow' : 'text-slate-400 hover:text-slate-600'}`}>
-                {{ today: '오늘', week: '이번주', month: '이번달', all: '전체' }[f]}
+              <button key={f} onClick={() => setTimeFilter(f)} className={`px-2 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold rounded-md transition-all whitespace-nowrap ${timeFilter === f ? 'bg-slate-800 text-white shadow' : 'text-slate-400 hover:text-slate-600'}`}>
+                {{ today: '오늘', week: '주간', month: '월간', all: '전체' }[f]}
               </button>
             ))}
           </div>
-          <button onClick={async () => { onRefetch && await handleRefresh() }} className={`p-2 bg-white border border-slate-200 rounded-lg text-slate-400 hover:text-blue-600 hover:border-blue-200 ${isPolling ? 'animate-spin' : ''}`}>
-            <RefreshCw size={16} />
+          <button onClick={async () => { onRefetch && await handleRefresh() }} className={`p-1.5 md:p-2 bg-white border border-slate-200 rounded-lg text-slate-400 hover:text-blue-600 hover:border-blue-200 flex-shrink-0 ${isPolling ? 'animate-spin' : ''}`}>
+            <RefreshCw size={14} className="md:w-4 md:h-4" />
           </button>
         </div>
       </div>
 
-      {/* 2. Key Metrics Row (Individual Cards) */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-6 flex-shrink-0">
-        <KPICard title="접수" value={stats.total} icon={FileText} iconColor="text-blue-500" change={changes.total} delta={deltas?.total} />
-        <KPICard title="완료" value={stats.completed} icon={CheckCircle} iconColor="text-emerald-500" change={changes.completed} delta={deltas?.completed} />
-        <KPICard title="가망" value={stats.potential} icon={Users} iconColor="text-amber-500" change={changes.potential} delta={deltas?.potential} />
-        <KPICard title="완료율" value={stats.completionRate} icon={TrendingUp} iconColor="text-indigo-500" change={changes.completionRate} format="percent" />
-        <KPICard title="평균소요일" value={stats.avgDays} icon={Clock} iconColor="text-purple-500" change={changes.avgDays} format="days" />
-        <KPICard title="사고/블랙" value={stats.blacklist} icon={AlertTriangle} iconColor="text-red-500" change={changes.blacklist} delta={deltas?.blacklist} />
+      {/* 2. Key Metrics Row - Original order: 접수, 가망, 완료, 완료율, 사고/블랙 */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2 md:gap-4 mb-4 md:mb-6 flex-shrink-0">
+        <KPICard title="접수" value={stats.total} icon={FileText} iconColor="text-blue-500" change={changes.total} delta={deltas?.total} tooltip="기간 내 접수된 전체 고객 수" />
+        <KPICard title="가망" value={stats.potential} icon={Users} iconColor="text-amber-500" change={changes.potential} delta={deltas?.potential} tooltip="현재 진행 중인 가망 고객 수" />
+        <KPICard title="완료" value={stats.completed} icon={CheckCircle} iconColor="text-emerald-500" change={changes.completed} delta={deltas?.completed} tooltip="처리가 완료된 고객 수" />
+        <KPICard title="완료율" value={stats.completionRate} icon={TrendingUp} iconColor="text-indigo-500" change={changes.completionRate} format="percent" tooltip="접수 대비 완료 비율" />
+        <KPICard title="사고/블랙" value={stats.blacklist} icon={AlertTriangle} iconColor="text-red-500" change={changes.blacklist} delta={deltas?.blacklist} tooltip="등록된 사고 및 블랙리스트 건수" />
       </div>
 
-      {/* 3. Main Layout Grid (4 Equal Columns) */}
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-4 gap-6 pb-2">
+      {/* 3. Main Layout - Responsive: flex-col on mobile (single scroll), grid on desktop */}
+      <div className="flex flex-col gap-4 pb-4 md:flex-1 md:min-h-0 md:grid md:grid-cols-2 lg:md:grid-cols-4 md:gap-6 md:pb-2">
 
-        {/* Col 1: Notices (Full Height) */}
-        <div className="h-full flex flex-col min-h-0">
+        {/* Col 1: Notices (Priority on mobile) */}
+        <div className="md:h-full flex flex-col md:overflow-hidden">
           <NoticeBoard
             notices={notices} profile={profile} teams={teams} unreadCount={unreadCount}
             onAddNotice={addNotice} onEditNotice={editNotice} onDeleteNotice={removeNotice} onPinNotice={pinNotice} onMarkAsRead={markAsRead}
@@ -304,33 +312,39 @@ const Dashboard: React.FC<DashboardProps> = ({ customers, profile, teams = [], m
           />
         </div>
 
-        {/* Col 2: Alerts (Sidebar Style) */}
-        <div className="h-full flex flex-col min-h-0 overflow-y-auto custom-scrollbar gap-4">
+        {/* Col 2: Alerts */}
+        <div className="md:h-full flex flex-col md:overflow-y-auto custom-scrollbar gap-3 md:gap-4">
           {alerts.length > 0 ? (
             <AlertPanel alerts={alerts} />
           ) : (
-            <div className="h-full bg-white rounded-lg border border-slate-200 border-dashed flex items-center justify-center text-slate-400 text-sm p-8">
+            <div className="bg-white rounded-lg border border-slate-200 border-dashed flex items-center justify-center text-slate-400 text-xs md:text-sm p-6 md:p-8 md:h-full">
               <div className="text-center">
-                <CheckCircle size={32} className="mx-auto mb-2 text-slate-200" />
+                <CheckCircle size={24} className="mx-auto mb-1 md:mb-2 text-slate-200 md:w-8 md:h-8" />
                 <p>알림 없음</p>
               </div>
             </div>
           )}
         </div>
 
-        {/* Col 3: Team Performance (Visible to All) */}
-        <div className="h-full flex flex-col min-h-0 overflow-y-auto custom-scrollbar">
+        {/* Col 3: Team Performance - Hidden on mobile for Staff */}
+        <div className={`md:h-full flex flex-col md:overflow-y-auto custom-scrollbar ${isStaff ? 'hidden md:flex' : ''}`}>
           <StatsTable data={teamStats} type="team" title="팀별 실적 현황" expandable={effectiveRole === 'Admin'} />
           {effectiveRole === 'Manager' && (
-            <div className="mt-4">
+            <div className="mt-3 md:mt-4">
               <StatsTable data={memberStats} type="member" title="팀원별 실적" />
             </div>
           )}
         </div>
 
-        {/* Col 4: Activity Feed */}
-        <div className="h-full flex flex-col min-h-0 overflow-y-auto custom-scrollbar">
-          <ActivityFeed activities={activities} showTeam={effectiveRole === 'Admin'} />
+        {/* Col 4: Activity Feed - Hidden on mobile */}
+        <div className="hidden lg:flex h-full flex-col min-h-0 overflow-y-auto custom-scrollbar">
+          <ActivityFeed
+            activities={activities}
+            showTeam={effectiveRole === 'Admin'}
+            loading={activitiesLoading}
+            hasMore={activitiesHasMore}
+            onLoadMore={loadMoreActivities}
+          />
         </div>
 
       </div>

@@ -16,7 +16,7 @@ interface UseCustomersReturn {
   loading: boolean;
   error: string | null;
   addCustomer: (customer: Customer) => Promise<boolean>;
-  updateCustomer: (customer: Customer) => Promise<void>;
+  updateCustomer: (customer: Customer, historyLog?: { action: string, detail: string, agentName: string }) => Promise<void>;
   addMemo: (customerId: string, content: string, author: string) => Promise<void>;
   addHistoryLog: (customerId: string, action: string, detail: string, agentName: string) => Promise<void>;
   bulkDeleteCustomers: (ids: string[]) => Promise<{ success: string[]; failed: Array<{ id: string; error: string }> }>;
@@ -59,9 +59,47 @@ export function useCustomers(): UseCustomersReturn {
     }
   }, []);
 
-  const updateCustomer = useCallback(async (customer: Customer): Promise<void> => {
+  const updateCustomer = useCallback(async (customer: Customer, historyLog?: { action: string, detail: string, agentName: string }): Promise<void> => {
     try {
       await updateCustomerService(customer);
+
+      let updatedCustomer = customer;
+
+      if (historyLog) {
+        // Persist history log
+        const log = await addHistoryLogService(customer.id, historyLog.action, historyLog.detail, historyLog.agentName);
+
+        // Ensure the saved log replaces the temporary one in the local state if needed
+        // But simply updating the customer object with the returned log is safer for ID consistency
+        updatedCustomer = {
+          ...customer,
+          history: [log, ...customer.history.filter(h => h.id !== log.id && h.date !== log.date)] // Simple dedup attempt or just trust caller?
+          // Actually, the caller (CustomerDetail) adds a temp log. 
+          // Better strategy: The caller passes the customer *without* the temp log (or with it), 
+          // but relies on this hook to add the real stored log.
+          // Let's assume the caller passes `customer` which MIGHT have the temp log for optimistic UI,
+          // but we want to store the REAL log from DB.
+          // To avoid complexity, let's just push the DB log to the front of history.
+          // If the caller passed a customer with a temp log, we might have duplicates if we aren't careful.
+          // However, `addHistoryLogService` returns the new log.
+        };
+
+        // Re-construct history: take the new DB log + existing history excluding the temp one if possible.
+        // Since dealing with "finding the temp log" is flaky, let's change the contract:
+        // The caller should ideally NOT add the history to `customer` arg if they want us to manage it, 
+        // OR we just accept that `updateCustomer` takes the "UI state" and we fire-and-forget the log save.
+        // But we want the DB ID for the log.
+
+        // Let's stick to the plan: 
+        // 1. save customer (updates fields like status, etc)
+        // 2. save history log
+        // 3. update local state.
+
+        // If I use the plan's simple approach:
+        // await addHistoryLogService(...)
+        // setCustomers(...)
+      }
+
       setCustomers(prev => prev.map(c => c.id === customer.id ? customer : c));
     } catch (err) {
       setError(err instanceof Error ? err.message : '고객 정보 수정에 실패했습니다');

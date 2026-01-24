@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Team, TeamMember } from '../types';
 import { Shield, Users, Plus, Trash2, X, Key, Copy, Check, RefreshCw, AlertTriangle, User, Pencil } from 'lucide-react';
 import { createMemberCredentials } from '../services/teamService';
+import { logTeamCreate, logMemberCreate, logMemberDelete } from '../services/activityLogService';
 import {
   DndContext,
   DragEndEvent,
@@ -42,7 +43,7 @@ const TeamManagement: React.FC<TeamManagementProps> = ({
   const isAdmin = profile?.role === 'Admin';
   const isManager = profile?.role === 'Manager';
   const canAddTeam = isAdmin;
-  const canAddMember = isAdmin;
+  const canAddMember = isAdmin || (isManager && !!profile?.teamId);  // Manager도 본인 팀에 추가 가능
   const canEditMember = (teamId: string) => isAdmin || (isManager && profile?.teamId === teamId);
   const canDeleteMember = (teamId: string) => isAdmin || (isManager && profile?.teamId === teamId);
   const canDeleteTeam = isAdmin;
@@ -130,7 +131,17 @@ const TeamManagement: React.FC<TeamManagementProps> = ({
 
     setLoading(true);
     try {
-      await addTeam(teamName.trim());
+      const newTeam = await addTeam(teamName.trim());
+
+      // 활동 로그 기록
+      if (profile) {
+        try {
+          await logTeamCreate(profile, newTeam.name, newTeam.id);
+        } catch (logErr) {
+          console.error('Failed to log team creation:', logErr);
+        }
+      }
+
       setTeamName('');
       setIsAddTeamModalOpen(false);
     } catch (err) {
@@ -186,6 +197,18 @@ const TeamManagement: React.FC<TeamManagementProps> = ({
       return;
     }
 
+    // Manager 권한 검증: 본인 팀에 Staff만 추가 가능
+    if (isManager && !isAdmin) {
+      if (selectedTeamForMember !== profile?.teamId) {
+        alert('본인 팀에만 팀원을 추가할 수 있습니다.');
+        return;
+      }
+      if (memberRole !== 'Staff') {
+        alert('팀원(Staff) 역할만 추가할 수 있습니다.');
+        return;
+      }
+    }
+
     setLoading(true);
     try {
       // 1. 팀원 추가
@@ -195,7 +218,17 @@ const TeamManagement: React.FC<TeamManagementProps> = ({
         teamId: selectedTeamForMember,
       });
 
-      // 2. 계정 생성 (필수)
+      // 2. 활동 로그 기록
+      const teamNameForLog = teams.find(t => t.id === selectedTeamForMember)?.name || '';
+      if (profile) {
+        try {
+          await logMemberCreate(profile, newMember, teamNameForLog);
+        } catch (logErr) {
+          console.error('Failed to log member creation:', logErr);
+        }
+      }
+
+      // 3. 계정 생성 (필수)
       try {
         const credentials = await createMemberCredentials(
           newMember.id,
@@ -248,8 +281,23 @@ const TeamManagement: React.FC<TeamManagementProps> = ({
     const confirmed = confirm(confirmMessage);
     if (!confirmed) return;
 
+    // 삭제 전에 멤버 정보 저장 (로깅용)
+    const team = teams.find(t => t.id === teamId);
+    const member = team?.members.find(m => m.id === memberId);
+    const memberRole = member?.role || 'Staff';
+    const teamNameForLog = team?.name || '';
+
     try {
       await deleteMember(memberId);
+
+      // 활동 로그 기록
+      if (profile) {
+        try {
+          await logMemberDelete(profile, memberName, memberRole, teamNameForLog, teamId);
+        } catch (logErr) {
+          console.error('Failed to log member deletion:', logErr);
+        }
+      }
     } catch (err) {
       alert('팀원 삭제 중 오류가 발생했습니다.');
       console.error(err);
@@ -385,8 +433,9 @@ const TeamManagement: React.FC<TeamManagementProps> = ({
 
   return (
     <div className="p-8 max-w-7xl mx-auto">
-      <div className="mb-8 flex items-center justify-between">
-        <div>
+      <div className="mb-8 flex items-center justify-between md:justify-between justify-end">
+        {/* 데스크톱에서만 제목 표시 */}
+        <div className="hidden md:block">
           <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
             <Users className="text-primary" /> 팀원 관리
           </h2>
@@ -400,7 +449,7 @@ const TeamManagement: React.FC<TeamManagementProps> = ({
           )}
           {isManager && !isAdmin && (
             <p className="text-blue-600 text-sm mt-1">
-              ※ 본인 팀 팀원만 편집/삭제할 수 있습니다.
+              ※ 본인 팀 팀원만 추가/편집/삭제할 수 있습니다. (팀원 역할만 추가 가능)
             </p>
           )}
         </div>
@@ -409,7 +458,12 @@ const TeamManagement: React.FC<TeamManagementProps> = ({
           <div className="flex items-center gap-2">
             <button
               onClick={() => {
-                setSelectedTeamForMember(teams.length > 0 ? teams[0].id : null);
+                // Manager는 본인 팀으로 자동 선택
+                const defaultTeam = isManager && profile?.teamId
+                  ? profile.teamId
+                  : (teams.length > 0 ? teams[0].id : null);
+                setSelectedTeamForMember(defaultTeam);
+                setMemberRole('Staff');  // 기본값 Staff로 설정
                 setIsAddMemberModalOpen(true);
               }}
               className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors"
@@ -448,6 +502,7 @@ const TeamManagement: React.FC<TeamManagementProps> = ({
               canMoveMember={canMoveMember}
               onAddMember={() => {
                 setSelectedTeamForMember(team.id);
+                setMemberRole('Staff');  // 기본값 Staff로 설정
                 setIsAddMemberModalOpen(true);
               }}
               onDeleteMember={(memberId: string, memberName: string, hasAccount: boolean) => handleDeleteMember(memberId, memberName, hasAccount, team.id)}
@@ -577,8 +632,8 @@ const TeamManagement: React.FC<TeamManagementProps> = ({
                 disabled={loading}
               >
                 <option value="Staff">팀원</option>
-                <option value="Manager">실장/팀장</option>
-                <option value="Admin">관리자</option>
+                {isAdmin && <option value="Manager">실장/팀장</option>}
+                {isAdmin && <option value="Admin">관리자</option>}
               </select>
               {/* 역할별 권한 설명 */}
               <div className="mt-2 p-2 bg-gray-50 rounded-md text-xs text-gray-600">

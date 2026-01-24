@@ -1,15 +1,22 @@
 import React, { useState } from 'react';
 import { Database, Lock, User, AlertCircle } from 'lucide-react';
+import { useGlobalSettings } from '../hooks/useGlobalSettings';
+import { SiteBranding } from '../types';
 
 interface LoginProps {
   onLogin: (email: string, password: string) => Promise<void>;
+  previewBranding?: SiteBranding;
 }
 
-const Login: React.FC<LoginProps> = ({ onLogin }) => {
+const Login: React.FC<LoginProps> = ({ onLogin, previewBranding }) => {
   const [loginId, setLoginId] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const { branding: globalBranding } = useGlobalSettings();
+
+  // 프리뷰가 있으면 그것을 사용, 없으면 전역 설정 사용
+  const branding = previewBranding || globalBranding;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,9 +42,9 @@ const Login: React.FC<LoginProps> = ({ onLogin }) => {
         <div className="text-center mb-8">
           <div className="flex items-center justify-center gap-2 mb-4">
             <Database className="w-10 h-10 text-blue-600" />
-            <h1 className="text-3xl font-extrabold text-slate-900">LoanPro CRM</h1>
+            <h1 className="text-3xl font-extrabold text-slate-900">{branding?.loginTitle || 'LoanPro CRM'}</h1>
           </div>
-          <p className="text-slate-500">관리자 로그인</p>
+          <p className="text-slate-500">{branding?.loginSubtitle || '관리자 로그인'}</p>
         </div>
 
         {error && (

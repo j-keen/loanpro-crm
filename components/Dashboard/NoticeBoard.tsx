@@ -136,53 +136,53 @@ export const NoticeBoard: React.FC<NoticeBoardProps> = ({
   };
 
   return (
-    <div className="bg-white rounded-lg border border-slate-200 h-full flex flex-col shadow-sm relative">
-      {/* Header */}
-      <div className="flex items-center justify-between p-4 flex-shrink-0">
-        <div className="flex items-center gap-2">
-          <Megaphone size={16} className="text-blue-600" />
-          <h3 className="font-semibold text-slate-800 text-sm">공지사항</h3>
-          <UsageHelp />
+    <div className="bg-white rounded-lg border border-slate-200 md:h-full flex flex-col shadow-sm relative">
+      {/* Header - Responsive */}
+      <div className="flex items-center justify-between p-2.5 md:p-4 flex-shrink-0">
+        <div className="flex items-center gap-1.5 md:gap-2">
+          <Megaphone size={14} className="text-blue-600 md:w-4 md:h-4" />
+          <h3 className="font-semibold text-slate-800 text-xs md:text-sm">공지사항</h3>
+          <div className="hidden md:block"><UsageHelp /></div>
 
-          {/* Mini Search Bar */}
-          <div className="relative ml-2 flex items-center">
+          {/* Mini Search Bar - Hidden on mobile */}
+          <div className="relative hidden sm:flex ml-2 items-center">
             <Search size={14} className="absolute left-2 text-slate-400" />
             <input
               type="text"
               placeholder="제목, 내용, 작성자..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-7 pr-2 py-1 bg-slate-50 border border-slate-200 rounded-full text-xs w-32 focus:w-48 transition-all focus:outline-none focus:border-blue-300 focus:ring-1 focus:ring-blue-100 placeholder:text-slate-400"
+              className="pl-7 pr-2 py-1 bg-slate-50 border border-slate-200 rounded-full text-xs w-24 md:w-32 focus:w-36 md:focus:w-48 transition-all focus:outline-none focus:border-blue-300 focus:ring-1 focus:ring-blue-100 placeholder:text-slate-400"
             />
           </div>
         </div>
         {canManage && (
           <button
             onClick={() => { setEditingNotice(null); setIsFormOpen(true); }}
-            className="flex items-center gap-1 px-2 py-1 text-xs text-blue-600 hover:bg-blue-50 rounded transition-colors"
+            className="flex items-center gap-0.5 md:gap-1 px-1.5 md:px-2 py-0.5 md:py-1 text-[10px] md:text-xs text-blue-600 hover:bg-blue-50 rounded transition-colors"
           >
-            <Plus size={14} />
-            새 공지
+            <Plus size={12} className="md:w-[14px] md:h-[14px]" />
+            <span className="hidden sm:inline">새 </span>공지
           </button>
         )}
       </div>
 
-      {/* Tabs */}
-      <div className="flex px-4 border-b border-slate-100 gap-4">
+      {/* Tabs - Responsive */}
+      <div className="flex px-2.5 md:px-4 border-b border-slate-100 gap-2 md:gap-4 overflow-x-auto scrollbar-hide">
         {(['active', 'upcoming', 'past'] as const).map(tab => {
           const count = getTabCount(tab);
-          const label = tab === 'active' ? '진행중' : tab === 'upcoming' ? '예약됨' : '지난 공지';
+          const label = tab === 'active' ? '진행중' : tab === 'upcoming' ? '예약' : '지난';
           return (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
-              className={`pb-2 text-xs font-medium border-b-2 transition-colors flex items-center gap-1 ${activeTab === tab
+              className={`pb-1.5 md:pb-2 text-[10px] md:text-xs font-medium border-b-2 transition-colors flex items-center gap-0.5 md:gap-1 flex-shrink-0 ${activeTab === tab
                 ? 'border-blue-600 text-blue-600'
                 : 'border-transparent text-slate-400 hover:text-slate-600'
                 }`}
             >
               {label}
-              <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${activeTab === tab ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-500'
+              <span className={`text-[9px] md:text-[10px] px-1 md:px-1.5 py-0.5 rounded-full ${activeTab === tab ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-500'
                 }`}>
                 {count}
               </span>
@@ -191,10 +191,10 @@ export const NoticeBoard: React.FC<NoticeBoardProps> = ({
         })}
       </div>
 
-      {/* Notice List */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar">
+      {/* Notice List - Responsive: no internal scroll on mobile */}
+      <div className="md:flex-1 md:overflow-y-auto custom-scrollbar">
         {filteredNotices.length === 0 ? (
-          <div className="flex items-center justify-center h-full text-slate-400 text-sm">
+          <div className="flex items-center justify-center h-full text-slate-400 text-xs md:text-sm p-4">
             {searchQuery ? '검색 결과가 없습니다' :
               activeTab === 'upcoming' ? '예약된 공지가 없습니다' :
                 activeTab === 'past' ? '종료된 공지가 없습니다' : '등록된 공지가 없습니다'}
@@ -204,41 +204,41 @@ export const NoticeBoard: React.FC<NoticeBoardProps> = ({
             {filteredNotices.map(notice => {
               const config = priorityConfig[notice.priority];
               return (
-                <li key={notice.id} className={`hover:bg-slate-50 transition-colors ${!notice.isRead && activeTab === 'active' ? 'bg-blue-50/30' : ''}`}>
+                <li key={notice.id} className={`hover:bg-slate-50 transition-colors active:bg-slate-100 ${!notice.isRead && activeTab === 'active' ? 'bg-blue-50/30' : ''}`}>
                   <button
                     onClick={() => handleNoticeClick(notice)}
-                    className="w-full p-3 text-left"
+                    className="w-full p-2.5 md:p-3 text-left"
                   >
-                    <div className="flex items-start gap-2">
+                    <div className="flex items-start gap-1.5 md:gap-2">
                       {/* Pin Icon */}
                       {notice.isPinned && (
-                        <Pin size={14} className="text-blue-600 mt-0.5 flex-shrink-0 fill-blue-600/20" />
+                        <Pin size={12} className="text-blue-600 mt-0.5 flex-shrink-0 fill-blue-600/20 md:w-[14px] md:h-[14px]" />
                       )}
 
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold ${config.bgColor} ${config.textColor}`}>
+                        <div className="flex items-center gap-1.5 md:gap-2 mb-0.5 md:mb-1">
+                          <span className={`inline-flex items-center px-1 md:px-1.5 py-0.5 rounded text-[9px] md:text-[10px] font-bold ${config.bgColor} ${config.textColor}`}>
                             {config.label}
                           </span>
                           {!notice.isRead && activeTab === 'active' && (
                             <span className="w-1.5 h-1.5 bg-blue-500 rounded-full" />
                           )}
                         </div>
-                        <h4 className={`text-sm truncate leading-tight ${!notice.isRead && activeTab === 'active' ? 'text-slate-900 font-semibold' : 'text-slate-600 font-medium'}`}>
+                        <h4 className={`text-xs md:text-sm truncate leading-tight ${!notice.isRead && activeTab === 'active' ? 'text-slate-900 font-semibold' : 'text-slate-600 font-medium'}`}>
                           {notice.title}
                         </h4>
                         {notice.content && (
-                          <p className="text-xs text-slate-500 mt-0.5 line-clamp-1 h-4 overflow-hidden">
+                          <p className="text-[10px] md:text-xs text-slate-500 mt-0.5 line-clamp-1 overflow-hidden">
                             {notice.content}
                           </p>
                         )}
-                        <div className="flex items-center gap-1.5 mt-1.5 text-xs text-slate-400">
+                        <div className="flex items-center gap-1 md:gap-1.5 mt-1 md:mt-1.5 text-[10px] md:text-xs text-slate-400 flex-wrap">
                           <span className="text-slate-500">{notice.authorName || '알 수 없음'}</span>
                           <span>·</span>
                           <span>{formatDate(notice.createdAt)}</span>
                           {/* Show expiry in search results or non-active tabs */}
                           {(activeTab !== 'active' || searchQuery) && notice.expiresAtEnd && (
-                            <span className="text-[10px] bg-slate-100 px-1 rounded ml-1">
+                            <span className="text-[9px] md:text-[10px] bg-slate-100 px-1 rounded">
                               ~{new Date(notice.expiresAtEnd).toLocaleDateString()}
                             </span>
                           )}
@@ -411,18 +411,20 @@ const NoticeForm: React.FC<NoticeFormProps> = ({ notice, profile, teams, onSubmi
 
   return (
     <div
-      className="fixed inset-0 bg-black/60 flex items-center justify-center z-[60] backdrop-blur-sm"
+      className="fixed inset-0 bg-black/60 flex items-end md:items-center justify-center z-[60] backdrop-blur-sm"
       onClick={handleBackdropClick}
     >
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg mx-4 max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
-        <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-          <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-            {notice ? <Edit2 size={18} className="text-blue-500" /> : <Plus size={18} className="text-blue-500" />}
+      <div className="bg-white w-full md:rounded-xl rounded-t-2xl shadow-2xl md:w-full md:max-w-lg md:mx-4 max-h-[90vh] flex flex-col animate-in slide-in-from-bottom md:fade-in md:zoom-in-95 duration-200">
+        {/* Mobile drag handle */}
+        <div className="md:hidden w-12 h-1.5 bg-gray-300 rounded-full mx-auto my-2 flex-shrink-0" />
+        <div className="p-3 md:p-5 border-b border-slate-100 flex items-center justify-between">
+          <h2 className="text-base md:text-lg font-bold text-slate-900 flex items-center gap-2">
+            {notice ? <Edit2 size={16} className="text-blue-500 md:w-[18px] md:h-[18px]" /> : <Plus size={16} className="text-blue-500 md:w-[18px] md:h-[18px]" />}
             {notice ? '공지 수정' : '새 공지 작성'}
           </h2>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4 custom-scrollbar">
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-3 md:p-4 space-y-2.5 md:space-y-3 custom-scrollbar">
           <div>
             <label className="block text-xs font-bold text-slate-500 mb-1">제목</label>
             <input type="text" value={title} onChange={e => setTitle(e.target.value)} required autoFocus
@@ -490,7 +492,7 @@ const NoticeForm: React.FC<NoticeFormProps> = ({ notice, profile, teams, onSubmi
 
           <div>
             <label className="block text-xs font-bold text-slate-500 mb-1">내용</label>
-            <textarea value={content} onChange={e => setContent(e.target.value)} rows={5}
+            <textarea value={content} onChange={e => setContent(e.target.value)} rows={4}
               className="w-full px-3 py-2 border rounded-lg text-sm outline-none resize-none" placeholder="내용 입력..." />
           </div>
 
@@ -501,15 +503,15 @@ const NoticeForm: React.FC<NoticeFormProps> = ({ notice, profile, teams, onSubmi
             </label>
           </div>
 
-          <div className="p-4 bg-slate-50 rounded-lg border border-slate-100 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+          <div className="p-3 bg-slate-50 rounded-lg border border-slate-100 space-y-2.5">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
               <label className="text-xs font-bold text-slate-700 flex items-center gap-1">
                 📅 게시 기간 설정
               </label>
             </div>
 
             {/* Presets - Organized Grid */}
-            <div className="space-y-2">
+            <div>
 
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => setEndOfDay(0)} className="px-2.5 py-1.5 bg-white border border-slate-200 rounded text-xs hover:border-blue-400 hover:text-blue-600 text-slate-600 transition-colors">오늘까지</button>
@@ -523,9 +525,9 @@ const NoticeForm: React.FC<NoticeFormProps> = ({ notice, profile, teams, onSubmi
             </div>
 
             {/* Date Inputs */}
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-bold text-slate-500 mb-1.5">게시 시작 (예약)</label>
+                <label className="block text-[11px] font-bold text-slate-500 mb-1">게시 시작 (예약)</label>
                 <div className="relative">
                   <input
                     type="datetime-local"
@@ -536,7 +538,7 @@ const NoticeForm: React.FC<NoticeFormProps> = ({ notice, profile, teams, onSubmi
                 </div>
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-slate-500 mb-1.5">게시 종료 (만료)</label>
+                <label className="block text-[11px] font-bold text-slate-500 mb-1">게시 종료 (만료)</label>
                 <div className="relative">
                   <input
                     type="datetime-local"
@@ -551,16 +553,15 @@ const NoticeForm: React.FC<NoticeFormProps> = ({ notice, profile, teams, onSubmi
               </div>
             </div>
 
-            <div className="text-[10px] text-slate-400 flex gap-2 pt-1 border-t border-slate-100">
-              <span>• 시작일을 비워두면 즉시 게시됩니다.</span>
-              <span>• 종료일을 비워두면 영구 게시됩니다.</span>
+            <div className="text-[10px] text-slate-400 pt-1.5 border-t border-slate-100 text-center">
+              시작일 미입력 시 즉시 게시 · 종료일 미입력 시 영구 게시
             </div>
           </div>
         </form>
 
-        <div className="p-4 border-t gap-3 flex">
-          <button onClick={onClose} className="flex-1 py-2.5 border rounded-lg text-sm hover:bg-slate-50">취소</button>
-          <button onClick={handleSubmit} disabled={submitting} className="flex-[2] py-2.5 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 font-bold shadow-lg shadow-blue-200">
+        <div className="p-3 md:p-4 border-t gap-2 md:gap-3 flex pb-safe">
+          <button type="button" onClick={onClose} className="flex-1 py-2 md:py-2.5 border rounded-lg text-xs md:text-sm hover:bg-slate-50">취소</button>
+          <button type="submit" disabled={submitting} className="flex-[2] py-2 md:py-2.5 bg-blue-600 text-white rounded-lg text-xs md:text-sm hover:bg-blue-700 font-bold shadow-lg shadow-blue-200">
             {submitting ? '저장 중...' : '확인'}
           </button>
         </div>

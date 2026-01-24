@@ -54,7 +54,7 @@ const StatsTable: React.FC<StatsTableProps> = ({
   const Icon = type === 'team' ? Building2 : Users;
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-100 shadow-card hover:shadow-card-hover transition-shadow duration-300 h-full flex flex-col overflow-hidden">
+    <div className="bg-white rounded-2xl border border-slate-100 shadow-card hover:shadow-card-hover transition-shadow duration-300 md:h-full flex flex-col overflow-hidden">
       {title && (
         <div className="p-6 pb-2 flex-shrink-0">
           <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
@@ -65,7 +65,7 @@ const StatsTable: React.FC<StatsTableProps> = ({
           </h3>
         </div>
       )}
-      <div className="flex-1 overflow-x-auto overflow-y-auto custom-scrollbar px-6 pb-6 pt-2">
+      <div className="md:flex-1 overflow-x-auto md:overflow-y-auto custom-scrollbar px-4 md:px-6 pb-4 md:pb-6 pt-2">
         <table className="w-full text-sm">
           <thead className="sticky top-0 bg-white z-10">
             <tr className="border-b border-slate-100">

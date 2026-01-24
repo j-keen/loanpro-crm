@@ -110,18 +110,18 @@ const TemplateCard: React.FC<TemplateCardProps> = ({
         </div>
       </div>
 
-      {/* Action Buttons */}
+      {/* Action Buttons - 2x2 Grid for better mobile UX */}
       <div className="px-3 pb-3 pt-0">
-        <div className="flex items-center gap-0.5 border-t border-slate-100 pt-2">
+        <div className="grid grid-cols-2 gap-1 border-t border-slate-100 pt-2">
           <button
             onClick={(e) => {
               e.stopPropagation();
               onOpen();
             }}
-            className="flex-1 flex items-center justify-center gap-0.5 px-1.5 py-1 text-[10px] text-slate-600 hover:bg-slate-100 rounded transition-colors"
+            className="flex items-center justify-center gap-1 px-2 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded transition-colors"
             title="새 탭에서 열기"
           >
-            <ExternalLink size={12} />
+            <ExternalLink size={14} />
             <span>열기</span>
           </button>
           <button
@@ -129,10 +129,10 @@ const TemplateCard: React.FC<TemplateCardProps> = ({
               e.stopPropagation();
               onCopy();
             }}
-            className="flex-1 flex items-center justify-center gap-0.5 px-1.5 py-1 text-[10px] text-slate-600 hover:bg-slate-100 rounded transition-colors"
+            className="flex items-center justify-center gap-1 px-2 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded transition-colors"
             title="URL 복사"
           >
-            <Copy size={12} />
+            <Copy size={14} />
             <span>복사</span>
           </button>
           <button
@@ -140,10 +140,10 @@ const TemplateCard: React.FC<TemplateCardProps> = ({
               e.stopPropagation();
               onEdit();
             }}
-            className="flex-1 flex items-center justify-center gap-0.5 px-1.5 py-1 text-[10px] text-slate-600 hover:bg-slate-100 rounded transition-colors"
+            className="flex items-center justify-center gap-1 px-2 py-1.5 text-xs text-blue-600 hover:bg-blue-50 rounded transition-colors"
             title="수정"
           >
-            <Pencil size={12} />
+            <Pencil size={14} />
             <span>수정</span>
           </button>
           <button
@@ -151,10 +151,10 @@ const TemplateCard: React.FC<TemplateCardProps> = ({
               e.stopPropagation();
               onDelete();
             }}
-            className="flex-1 flex items-center justify-center gap-0.5 px-1.5 py-1 text-[10px] text-red-500 hover:bg-red-50 rounded transition-colors"
+            className="flex items-center justify-center gap-1 px-2 py-1.5 text-xs text-red-500 hover:bg-red-50 rounded transition-colors"
             title="삭제"
           >
-            <Trash2 size={12} />
+            <Trash2 size={14} />
             <span>삭제</span>
           </button>
         </div>

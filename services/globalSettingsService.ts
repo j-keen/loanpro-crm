@@ -18,6 +18,8 @@ export const DEFAULT_BRANDING: SiteBranding = {
   pageTitle: 'LoanPro CRM',
   logoUrl: null,
   faviconUrl: null,
+  loginTitle: 'LoanPro CRM',
+  loginSubtitle: '관리자 로그인',
 };
 
 // DB 행 타입

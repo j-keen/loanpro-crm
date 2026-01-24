@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { User, Session, AuthChangeEvent } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { TeamMember } from '../types';
+import { addActivityLog } from '../services/activityLogService';
 
 interface UseAuthReturn {
   user: User | null;
@@ -167,9 +168,53 @@ export function useAuth(): UseAuthReturn {
   }, [handleAuthChange]);
 
   const signIn = useCallback(async (email: string, password: string): Promise<void> => {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
-    // onAuthStateChange가 나머지 처리
+
+    // IP 추적 및 로그인 이력 저장
+    try {
+      // 1. IP 가져오기
+      const ipResponse = await fetch('https://api.ipify.org?format=json');
+      const ipData = await ipResponse.json();
+      const ipAddress = ipData.ip;
+
+      // 2. 이력 저장 (기존 login_history 테이블)
+      if (data.user) {
+        await supabase.from('login_history').insert({
+          user_id: data.user.id,
+          ip_address: ipAddress,
+          user_agent: navigator.userAgent
+        });
+
+        // 3. 활동 로그 저장 (새 activity_logs 테이블)
+        // team_member 정보 조회
+        const { data: memberData } = await supabase
+          .from('team_members')
+          .select('id, team_id')
+          .eq('auth_user_id', data.user.id)
+          .maybeSingle();
+
+        if (memberData) {
+          await addActivityLog({
+            teamMemberId: memberData.id,
+            teamId: memberData.team_id,
+            authUserId: data.user.id,
+            actionType: 'login',
+            actionCategory: 'auth',
+            entityType: null,
+            entityId: null,
+            entityName: null,
+            detail: '로그인',
+            detailJson: null,
+            ipAddress: ipAddress,
+            userAgent: navigator.userAgent,
+          });
+        }
+      }
+    } catch (err) {
+      // 로그인 자체는 성공했으므로, 이력 저장 실패는 콘솔에만 기록하고 흐름을 막지 않음
+      console.error('[Auth] Failed to record login history:', err);
+    }
   }, []);
 
   const signOut = useCallback(async (): Promise<void> => {

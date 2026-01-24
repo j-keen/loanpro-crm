@@ -5,7 +5,15 @@ import {
   Team,
   TeamMember,
   HistoryLog,
-  Memo
+  Memo,
+  ActivityLog,
+  ActivityActionType,
+  ActivityCategory,
+  ActivityEntityType,
+  ActivityDetailJson,
+  Notification,
+  NotificationType,
+  NotificationEntityType
 } from '../types';
 
 // Database row types (snake_case)
@@ -189,5 +197,112 @@ export function dbToMemo(db: DbMemo): Memo {
     date: db.created_at,
     content: db.content,
     author: db.author,
+  };
+}
+
+// Activity Log types
+export interface DbActivityLog {
+  id: string;
+  team_member_id: string | null;
+  team_id: string | null;
+  auth_user_id: string | null;
+  action_type: string;
+  action_category: string;
+  entity_type: string | null;
+  entity_id: string | null;
+  entity_name: string | null;
+  detail: string | null;
+  detail_json: Record<string, unknown> | null;
+  ip_address: string | null;
+  user_agent: string | null;
+  created_at: string;
+  // 조인된 필드
+  member_name?: string;
+  team_name?: string;
+}
+
+// Transform DB activity log to App activity log
+export function dbToActivityLog(db: DbActivityLog): ActivityLog {
+  return {
+    id: db.id,
+    teamMemberId: db.team_member_id,
+    teamId: db.team_id,
+    authUserId: db.auth_user_id,
+    actionType: db.action_type as ActivityActionType,
+    actionCategory: db.action_category as ActivityCategory,
+    entityType: db.entity_type as ActivityEntityType | null,
+    entityId: db.entity_id,
+    entityName: db.entity_name,
+    detail: db.detail || '',
+    detailJson: db.detail_json as ActivityDetailJson | null,
+    ipAddress: db.ip_address,
+    userAgent: db.user_agent,
+    createdAt: db.created_at,
+    memberName: db.member_name,
+    teamName: db.team_name,
+  };
+}
+
+// Transform App activity log to DB (for insert)
+export function activityLogToDb(
+  log: Omit<ActivityLog, 'id' | 'createdAt' | 'memberName' | 'teamName'>
+): Omit<DbActivityLog, 'id' | 'created_at' | 'member_name' | 'team_name'> {
+  return {
+    team_member_id: log.teamMemberId,
+    team_id: log.teamId,
+    auth_user_id: log.authUserId,
+    action_type: log.actionType,
+    action_category: log.actionCategory,
+    entity_type: log.entityType,
+    entity_id: log.entityId,
+    entity_name: log.entityName,
+    detail: log.detail || null,
+    detail_json: log.detailJson as Record<string, unknown> | null,
+    ip_address: log.ipAddress,
+    user_agent: log.userAgent,
+  };
+}
+
+// Notification types
+export interface DbNotification {
+  id: string;
+  recipient_member_id: string;
+  title: string;
+  message: string;
+  notification_type: string;
+  entity_type: string | null;
+  entity_id: string | null;
+  is_read: boolean;
+  read_at: string | null;
+  created_at: string;
+}
+
+// Transform DB notification to App notification
+export function dbToNotification(db: DbNotification): Notification {
+  return {
+    id: db.id,
+    recipientMemberId: db.recipient_member_id,
+    title: db.title,
+    message: db.message,
+    notificationType: db.notification_type as NotificationType,
+    entityType: db.entity_type as NotificationEntityType | null,
+    entityId: db.entity_id,
+    isRead: db.is_read,
+    readAt: db.read_at,
+    createdAt: db.created_at,
+  };
+}
+
+// Transform App notification to DB (for insert)
+export function notificationToDb(
+  notification: Omit<Notification, 'id' | 'isRead' | 'readAt' | 'createdAt'>
+): Omit<DbNotification, 'id' | 'is_read' | 'read_at' | 'created_at'> {
+  return {
+    recipient_member_id: notification.recipientMemberId,
+    title: notification.title,
+    message: notification.message,
+    notification_type: notification.notificationType,
+    entity_type: notification.entityType,
+    entity_id: notification.entityId,
   };
 }
