@@ -2,7 +2,18 @@ import React from 'react';
 import { FileText, Globe, ExternalLink, Copy, Pencil, Trash2, Building2, Users, Target, Star, Rocket, LucideIcon } from 'lucide-react';
 import { LandingTemplate } from '../../types';
 
-// 팀별 테마 (색상 + 아이콘)
+// 테마 색상 프리셋 (TemplateModal.tsx와 동일)
+const THEME_PRESETS = [
+  { key: 'blue', gradient: 'from-blue-500 to-indigo-700', badge: 'bg-blue-50 text-blue-600' },
+  { key: 'emerald', gradient: 'from-emerald-500 to-teal-700', badge: 'bg-emerald-50 text-emerald-600' },
+  { key: 'violet', gradient: 'from-violet-500 to-purple-700', badge: 'bg-violet-50 text-violet-600' },
+  { key: 'rose', gradient: 'from-rose-500 to-pink-700', badge: 'bg-rose-50 text-rose-600' },
+  { key: 'amber', gradient: 'from-amber-500 to-orange-700', badge: 'bg-amber-50 text-amber-600' },
+  { key: 'cyan', gradient: 'from-cyan-500 to-blue-700', badge: 'bg-cyan-50 text-cyan-600' },
+  { key: 'slate', gradient: 'from-slate-600 to-slate-900', badge: 'bg-slate-100 text-slate-600' },
+] as const;
+
+// 팀별 테마 (색상 + 아이콘) - fallback용
 interface TeamTheme {
   gradient: string;
   icon: LucideIcon;
@@ -17,12 +28,35 @@ const TEAM_THEMES: TeamTheme[] = [
   { gradient: 'from-amber-500 to-yellow-600', icon: Rocket, badge: 'bg-amber-50 text-amber-700' },
 ];
 
-// teamId 기반 테마 선택 (해시 함수)
+// teamId 기반 테마 선택 (해시 함수) - fallback용
 const getTeamTheme = (teamId?: string): TeamTheme => {
   if (!teamId) return TEAM_THEMES[0];
-  // teamId의 문자 코드 합으로 인덱스 결정
   const hash = teamId.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
   return TEAM_THEMES[hash % TEAM_THEMES.length];
+};
+
+// 템플릿의 테마 색상 정보 가져오기
+interface ThemeInfo {
+  gradient: string | null;
+  badge: string;
+  customColor?: string;
+}
+
+const getThemeFromTemplate = (template: LandingTemplate): ThemeInfo => {
+  // 1. themeColor가 있으면 프리셋에서 찾기
+  if (template.themeColor && template.themeColor !== 'custom') {
+    const preset = THEME_PRESETS.find(p => p.key === template.themeColor);
+    if (preset) {
+      return { gradient: preset.gradient, badge: preset.badge };
+    }
+  }
+  // 2. 커스텀이면 customColor 사용
+  if (template.themeColor === 'custom' && template.customColor) {
+    return { gradient: null, badge: 'bg-slate-100 text-slate-600', customColor: template.customColor };
+  }
+  // 3. fallback: teamId 해시 (하위 호환)
+  const teamTheme = getTeamTheme(template.teamId);
+  return { gradient: teamTheme.gradient, badge: teamTheme.badge };
 };
 
 interface TemplateCardProps {
@@ -44,9 +78,11 @@ const TemplateCard: React.FC<TemplateCardProps> = ({
   onEdit,
   onDelete
 }) => {
-  // 팀별 테마 가져오기
-  const theme = getTeamTheme(template.teamId);
-  const ThemeIcon = theme.icon;
+  // 템플릿 테마 색상 가져오기
+  const themeInfo = getThemeFromTemplate(template);
+  // 아이콘용 팀 테마 (fallback)
+  const teamTheme = getTeamTheme(template.teamId);
+  const ThemeIcon = teamTheme.icon;
 
   // Format date
   const formatDate = (dateString: string) => {
@@ -64,8 +100,11 @@ const TemplateCard: React.FC<TemplateCardProps> = ({
                  hover:shadow-lg hover:border-blue-300 transition-all duration-200 group
                  flex flex-row sm:flex-col"
     >
-      {/* SNS Preview Header - 팀별 테마 적용 (모바일: 얇은 색상 띠, 데스크톱: 커버) */}
-      <div className={`w-2 shrink-0 sm:w-full sm:h-14 bg-gradient-to-br ${theme.gradient} sm:flex items-center justify-center relative`}>
+      {/* SNS Preview Header - 테마 색상 적용 (모바일: 얇은 색상 띠, 데스크톱: 커버) */}
+      <div
+        className={`w-2 shrink-0 sm:w-full sm:h-14 sm:flex items-center justify-center relative ${themeInfo.gradient ? `bg-gradient-to-br ${themeInfo.gradient}` : ''}`}
+        style={!themeInfo.gradient && themeInfo.customColor ? { background: `linear-gradient(to bottom right, ${themeInfo.customColor}, ${themeInfo.customColor}dd)` } : undefined}
+      >
         {/* 아이콘 - 데스크톱에서만 표시 */}
         <div className="hidden sm:block text-center text-white">
           <div className="w-6 h-6 bg-white/20 rounded-full mx-auto flex items-center justify-center
@@ -93,7 +132,7 @@ const TemplateCard: React.FC<TemplateCardProps> = ({
           {/* Team Badge + Date - 모바일에서 한 줄로 */}
           <div className="flex items-center gap-2 mt-1">
             {teamName && (
-              <span className={`inline-flex items-center px-1.5 py-0.5 text-[10px] rounded ${theme.badge}`}>
+              <span className={`inline-flex items-center px-1.5 py-0.5 text-[10px] rounded ${themeInfo.badge}`}>
                 {teamName}
               </span>
             )}
