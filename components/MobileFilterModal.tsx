@@ -6,6 +6,7 @@ import {
   DateFilterType,
   Team
 } from '../types';
+import { useModalBackButton } from '../hooks/useModalBackButton';
 
 // 날짜 필터 옵션
 const DATE_FILTER_OPTIONS: { value: DateFilterType; label: string }[] = [
@@ -58,6 +59,13 @@ const MobileFilterModal: React.FC<MobileFilterModalProps> = ({
   teams,
   activeFilterCount,
 }) => {
+  // 모바일 뒤로가기 버튼으로 모달 닫기
+  useModalBackButton({
+    isOpen,
+    onClose,
+    modalId: 'mobile-filter',
+  });
+
   // 모달 열릴 때 body 스크롤 방지
   useEffect(() => {
     if (isOpen) {

@@ -97,21 +97,25 @@ const LandingURLTab: React.FC<LandingURLTabProps> = ({
           onClick={handleCreateNew}
           className="bg-white border-2 border-dashed border-slate-300 rounded-xl overflow-hidden cursor-pointer
                      hover:border-blue-400 hover:bg-blue-50/30 transition-all duration-200 group
-                     flex flex-row sm:flex-col items-center sm:justify-center min-h-[72px] sm:min-h-[140px]"
+                     flex flex-row sm:flex-col items-center sm:justify-center min-h-[56px] sm:min-h-[140px]"
         >
-          <div className="w-20 shrink-0 h-full sm:w-auto sm:h-auto flex items-center justify-center sm:mb-2">
-            <div className="w-10 h-10 bg-slate-100 rounded-full flex items-center justify-center
+          {/* 모바일: 얇은 색상 띠, 데스크톱: 아이콘 */}
+          <div className="w-2 shrink-0 h-full bg-slate-200 group-hover:bg-blue-300 sm:w-auto sm:h-auto sm:bg-transparent sm:mb-2 transition-colors">
+            <div className="hidden sm:flex w-10 h-10 bg-slate-100 rounded-full items-center justify-center
                             group-hover:bg-blue-100 transition-colors">
               <Plus size={20} className="text-slate-400 group-hover:text-blue-500 transition-colors" />
             </div>
           </div>
-          <div className="flex-1 sm:text-center">
-            <span className="text-slate-500 text-sm font-medium group-hover:text-blue-600 transition-colors block">
-              새 템플릿
-            </span>
-            <span className="text-[10px] text-slate-400 sm:mt-0.5 block">
-              클릭하여 생성
-            </span>
+          <div className="flex-1 flex items-center sm:block sm:text-center px-3 sm:px-0">
+            <Plus size={16} className="sm:hidden text-slate-400 group-hover:text-blue-500 mr-2" />
+            <div>
+              <span className="text-slate-500 text-sm font-medium group-hover:text-blue-600 transition-colors block">
+                새 템플릿
+              </span>
+              <span className="text-[10px] text-slate-400 block">
+                클릭하여 생성
+              </span>
+            </div>
           </div>
         </div>
 

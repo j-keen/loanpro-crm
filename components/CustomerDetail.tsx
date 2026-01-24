@@ -3,6 +3,7 @@ import { Customer, CustomerCategory, CustomerStatus, Team, Memo, ColorValue, Tea
 import { CATEGORY_COLORS, STATUS_COLORS } from '../constants';
 import { ArrowLeft, Save, Clock, StickyNote, AlertTriangle, ExternalLink, Loader2, ChevronLeft, ChevronRight, Edit2, X, Trash2 } from 'lucide-react';
 import { logCustomerUpdate, logStatusChange, logAssignmentChange, logMemoAdd, calculateChanges } from '../services/activityLogService';
+import { useModalBackButton } from '../hooks/useModalBackButton';
 
 interface CustomerDetailProps {
   customer: Customer;
@@ -51,6 +52,14 @@ const CustomerDetail: React.FC<CustomerDetailProps> = ({
   const [isEditing, setIsEditing] = useState(false);
   const [editingMemoId, setEditingMemoId] = useState<string | null>(null);
   const [editingMemoContent, setEditingMemoContent] = useState('');
+
+  // 모바일 뒤로가기 버튼으로 모달 닫기 (모달 모드일 때만)
+  useModalBackButton({
+    isOpen: isModal,
+    onClose: onBack,
+    modalId: `customer-detail-${customer.id}`,
+    disabled: !isModal,
+  });
 
   // 모바일 감지
   const [isMobile, setIsMobile] = useState(false);

@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { X, LayoutDashboard, Users, Link2, Settings, Database, LogOut, ChevronRight, Monitor } from 'lucide-react';
 import { TeamMember, SiteBranding } from '../types';
+import { useModalBackButton } from '../hooks/useModalBackButton';
 
 interface MobileDrawerProps {
   isOpen: boolean;
@@ -25,6 +26,13 @@ const MobileDrawer: React.FC<MobileDrawerProps> = ({
   onSignOut,
 }) => {
   const location = useLocation();
+
+  // 모바일 뒤로가기 버튼으로 드로어 닫기
+  useModalBackButton({
+    isOpen,
+    onClose,
+    modalId: 'mobile-drawer',
+  });
 
   // Close on route change
   useEffect(() => {

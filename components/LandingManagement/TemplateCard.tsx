@@ -64,15 +64,16 @@ const TemplateCard: React.FC<TemplateCardProps> = ({
                  hover:shadow-lg hover:border-blue-300 transition-all duration-200 group
                  flex flex-row sm:flex-col"
     >
-      {/* SNS Preview Header - 팀별 테마 적용 */}
-      <div className={`w-20 shrink-0 sm:w-full sm:h-14 bg-gradient-to-br ${theme.gradient} flex items-center justify-center relative`}>
-        <div className="text-center text-white">
+      {/* SNS Preview Header - 팀별 테마 적용 (모바일: 얇은 색상 띠, 데스크톱: 커버) */}
+      <div className={`w-2 shrink-0 sm:w-full sm:h-14 bg-gradient-to-br ${theme.gradient} sm:flex items-center justify-center relative`}>
+        {/* 아이콘 - 데스크톱에서만 표시 */}
+        <div className="hidden sm:block text-center text-white">
           <div className="w-6 h-6 bg-white/20 rounded-full mx-auto flex items-center justify-center
                           group-hover:scale-110 transition-transform">
             <ThemeIcon size={12} />
           </div>
         </div>
-        {/* Title preview overlay - 모바일에서 숨김 */}
+        {/* Title preview overlay - 데스크톱에서만 표시 */}
         <div className="hidden sm:block absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/30 to-transparent px-2 py-1">
           <p className="text-white text-[10px] font-medium truncate">
             {template.title || '빠른 대출 상담'}

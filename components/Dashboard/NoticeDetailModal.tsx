@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Clock, Pin, Edit2, Trash2, Eye, Check, AlertCircle } from 'lucide-react';
 import { Notice, TeamMember, Team } from '../../types';
+import { useModalBackButton } from '../../hooks/useModalBackButton';
 
 interface NoticeDetailModalProps {
     notice: Notice;
@@ -25,6 +26,13 @@ export const NoticeDetailModal: React.FC<NoticeDetailModalProps> = ({
 }) => {
     const [readStatus, setReadStatus] = useState<Array<{ memberId: string; memberName: string; readAt: string }> | null>(null);
     const [loadingStatus, setLoadingStatus] = useState(false);
+
+    // 모바일 뒤로가기 버튼으로 모달 닫기
+    useModalBackButton({
+        isOpen: true, // 이 컴포넌트가 렌더링되면 항상 열린 상태
+        onClose,
+        modalId: `notice-detail-${notice.id}`,
+    });
 
     const isAdmin = profile?.role === 'Admin';
     const isManager = profile?.role === 'Manager';

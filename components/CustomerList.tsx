@@ -1815,7 +1815,7 @@ const CustomerList: React.FC<CustomerListProps> = ({
               const nextCustomerId = currentIndex >= 0 && currentIndex < filteredCustomers.length - 1 ? filteredCustomers[currentIndex + 1].id : undefined;
 
               return (
-                <div className="flex-1 overflow-hidden">
+                <div className="flex-1 overflow-y-auto custom-scrollbar touch-scroll">
                   <CustomerDetail
                     customer={customer}
                     customers={customers}

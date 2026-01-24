@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { X, Copy, ExternalLink, Trash2, Check, Globe, Save, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { Team, LandingTemplate } from '../../types';
+import { useModalBackButton } from '../../hooks/useModalBackButton';
 
 type ModalMode = 'view' | 'edit' | 'create';
 type SettingsTab = 'basic' | 'modal';
