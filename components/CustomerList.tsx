@@ -252,11 +252,6 @@ const CustomerList: React.FC<CustomerListProps> = ({
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
 
-  // 필터 변경 시 visibleCount 리셋 (무한 스크롤 초기화)
-  useEffect(() => {
-    setVisibleCount(20);
-  }, [customers, searchText, dateFilter, statusFilter, categoryFilter, assignedTeamFilter, assignedMemberFilter, amountRange]);
-
   // 컬럼 순서/너비 - localStorage에 개인별 저장
   const STORAGE_KEY = `customerList_columnLayout_${user?.id || 'default'}`;
   const [columnOrder, setColumnOrder] = useState<string[]>(() => {
@@ -470,6 +465,11 @@ const CustomerList: React.FC<CustomerListProps> = ({
 
     return result;
   }, [customers, searchText, dateFilter, statusFilter, customDateRange, sortConfig, categoryFilter, assignedTeamFilter, assignedMemberFilter, amountRange]);
+
+  // 필터 변경 시 visibleCount 리셋 (무한 스크롤 초기화)
+  useEffect(() => {
+    setVisibleCount(20);
+  }, [filteredCustomers]);
 
   // Infinite Scroll Effect
   useEffect(() => {
