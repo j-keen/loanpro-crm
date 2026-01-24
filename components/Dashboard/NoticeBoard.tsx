@@ -561,7 +561,7 @@ const NoticeForm: React.FC<NoticeFormProps> = ({ notice, profile, teams, onSubmi
 
         <div className="p-3 md:p-4 border-t gap-2 md:gap-3 flex pb-safe">
           <button type="button" onClick={onClose} className="flex-1 py-2 md:py-2.5 border rounded-lg text-xs md:text-sm hover:bg-slate-50">취소</button>
-          <button type="submit" disabled={submitting} className="flex-[2] py-2 md:py-2.5 bg-blue-600 text-white rounded-lg text-xs md:text-sm hover:bg-blue-700 font-bold shadow-lg shadow-blue-200">
+          <button type="button" onClick={handleSubmit} disabled={submitting} className="flex-[2] py-2 md:py-2.5 bg-blue-600 text-white rounded-lg text-xs md:text-sm hover:bg-blue-700 font-bold shadow-lg shadow-blue-200">
             {submitting ? '저장 중...' : '확인'}
           </button>
         </div>

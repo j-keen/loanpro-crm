@@ -36,6 +36,7 @@ const toDbNotice = (notice: Partial<Notice>): any => {
   if (notice.expiresAt !== undefined) db.expires_at = notice.expiresAt;
   if (notice.expiresAtStart !== undefined) db.expires_at_start = notice.expiresAtStart;
   if (notice.expiresAtEnd !== undefined) db.expires_at_end = notice.expiresAtEnd;
+  if (notice.createdBy !== undefined) db.created_by = notice.createdBy;
   return db;
 };
 
