@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { Customer, CustomerCategory, CustomerStatus, DateFilterType, Team, ColorValue, TeamMember } from '../types';
 import { CATEGORY_COLORS, STATUS_COLORS } from '../constants';
 import { Search, Filter, Settings, ChevronLeft, ChevronRight, Maximize2, X, Trash2, CheckSquare, ArrowUp, ArrowDown, MoveUp, MoveDown, Columns, Eye, EyeOff, Palette, RotateCcw, Loader2, SlidersHorizontal } from 'lucide-react';
@@ -7,6 +7,7 @@ import MobileFilterModal from './MobileFilterModal';
 import { useAuthContext } from '../context/AuthContext';
 import { useGlobalSettings } from '../hooks/useGlobalSettings';
 import { logStatusChange, logAssignmentChange, logCustomerDelete } from '../services/activityLogService';
+import { useModalBackButton } from '../hooks/useModalBackButton';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, horizontalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -231,6 +232,14 @@ const CustomerList: React.FC<CustomerListProps> = ({
   const [pageSize, setPageSize] = useState(25);
   const [isColorModalOpen, setIsColorModalOpen] = useState(false);
   const [isVisibilityMenuOpen, setIsVisibilityMenuOpen] = useState(false);
+
+  // 모바일 뒤로가기 버튼으로 색상 모달 닫기
+  const handleCloseColorModal = useCallback(() => setIsColorModalOpen(false), []);
+  useModalBackButton({
+    isOpen: isColorModalOpen,
+    onClose: handleCloseColorModal,
+    modalId: 'color-settings',
+  });
 
   // Mobile responsive state
   const [isMobile, setIsMobile] = useState(false);
