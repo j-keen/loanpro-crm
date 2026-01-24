@@ -145,14 +145,12 @@ const MobileDrawer: React.FC<MobileDrawerProps> = ({
             icon={<LayoutDashboard size={20} />}
             label="대시보드"
             active={location.pathname === '/'}
-            onClick={onClose}
           />
           <DrawerNavItem
             to="/customers"
             icon={<Users size={20} />}
             label="고객관리"
             active={location.pathname === '/customers'}
-            onClick={onClose}
           />
 
           {(canAccessLandingManagement || canAccessTeamManagement || canAccessAdminTools) && (
@@ -167,7 +165,6 @@ const MobileDrawer: React.FC<MobileDrawerProps> = ({
                   icon={<Link2 size={20} />}
                   label="랜딩관리"
                   active={location.pathname === '/landing-mgmt'}
-                  onClick={onClose}
                 />
               )}
               {canAccessTeamManagement && (
@@ -176,7 +173,6 @@ const MobileDrawer: React.FC<MobileDrawerProps> = ({
                   icon={<Settings size={20} />}
                   label="팀원관리"
                   active={location.pathname === '/team'}
-                  onClick={onClose}
                   badge="데스크톱 권장"
                 />
               )}
@@ -186,7 +182,6 @@ const MobileDrawer: React.FC<MobileDrawerProps> = ({
                   icon={<Database size={20} />}
                   label="관리자"
                   active={location.pathname === '/admin'}
-                  onClick={onClose}
                   badge="데스크톱 권장"
                 />
               )}
@@ -217,7 +212,7 @@ interface DrawerNavItemProps {
   icon: React.ReactNode;
   label: string;
   active: boolean;
-  onClick: () => void;
+  onClick?: () => void;
   badge?: string;
 }
 
