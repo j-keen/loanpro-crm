@@ -91,24 +91,28 @@ const LandingURLTab: React.FC<LandingURLTabProps> = ({
       </div>
 
       {/* Card Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
-        {/* New Template Card */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+        {/* New Template Card - 모바일: 가로형, 데스크톱: 세로형 */}
         <div
           onClick={handleCreateNew}
           className="bg-white border-2 border-dashed border-slate-300 rounded-xl overflow-hidden cursor-pointer
                      hover:border-blue-400 hover:bg-blue-50/30 transition-all duration-200 group
-                     flex flex-col items-center justify-center min-h-[140px]"
+                     flex flex-row sm:flex-col items-center sm:justify-center min-h-[72px] sm:min-h-[140px]"
         >
-          <div className="w-10 h-10 bg-slate-100 rounded-full flex items-center justify-center mb-2
-                          group-hover:bg-blue-100 transition-colors">
-            <Plus size={20} className="text-slate-400 group-hover:text-blue-500 transition-colors" />
+          <div className="w-20 shrink-0 h-full sm:w-auto sm:h-auto flex items-center justify-center sm:mb-2">
+            <div className="w-10 h-10 bg-slate-100 rounded-full flex items-center justify-center
+                            group-hover:bg-blue-100 transition-colors">
+              <Plus size={20} className="text-slate-400 group-hover:text-blue-500 transition-colors" />
+            </div>
           </div>
-          <span className="text-slate-500 text-sm font-medium group-hover:text-blue-600 transition-colors">
-            새 템플릿
-          </span>
-          <span className="text-[10px] text-slate-400 mt-0.5">
-            클릭하여 생성
-          </span>
+          <div className="flex-1 sm:text-center">
+            <span className="text-slate-500 text-sm font-medium group-hover:text-blue-600 transition-colors block">
+              새 템플릿
+            </span>
+            <span className="text-[10px] text-slate-400 sm:mt-0.5 block">
+              클릭하여 생성
+            </span>
+          </div>
         </div>
 
         {/* Template Cards */}

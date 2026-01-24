@@ -61,102 +61,101 @@ const TemplateCard: React.FC<TemplateCardProps> = ({
     <div
       onClick={onClick}
       className="bg-white border border-slate-200 rounded-xl overflow-hidden cursor-pointer
-                 hover:shadow-lg hover:border-blue-300 transition-all duration-200 group"
+                 hover:shadow-lg hover:border-blue-300 transition-all duration-200 group
+                 flex flex-row sm:flex-col"
     >
       {/* SNS Preview Header - 팀별 테마 적용 */}
-      <div className={`h-14 bg-gradient-to-br ${theme.gradient} flex items-center justify-center relative`}>
+      <div className={`w-20 shrink-0 sm:w-full sm:h-14 bg-gradient-to-br ${theme.gradient} flex items-center justify-center relative`}>
         <div className="text-center text-white">
           <div className="w-6 h-6 bg-white/20 rounded-full mx-auto flex items-center justify-center
                           group-hover:scale-110 transition-transform">
             <ThemeIcon size={12} />
           </div>
         </div>
-        {/* Title preview overlay */}
-        <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/30 to-transparent px-2 py-1">
+        {/* Title preview overlay - 모바일에서 숨김 */}
+        <div className="hidden sm:block absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/30 to-transparent px-2 py-1">
           <p className="text-white text-[10px] font-medium truncate">
             {template.title || '빠른 대출 상담'}
           </p>
         </div>
       </div>
 
-      {/* Card Content */}
-      <div className="p-3">
-        {/* Template Name */}
-        <h3 className="font-semibold text-sm text-slate-800 mb-1 group-hover:text-blue-600 transition-colors truncate">
-          {template.name}
-        </h3>
+      {/* Card Content + Actions */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Card Content */}
+        <div className="p-2 sm:p-3 flex-1">
+          {/* Template Name */}
+          <h3 className="font-semibold text-sm text-slate-800 group-hover:text-blue-600 transition-colors truncate">
+            {template.name}
+          </h3>
 
-        {/* Team Badge - 팀별 테마 색상 적용 */}
-        {teamName && (
-          <span className={`inline-flex items-center px-1.5 py-0.5 text-[10px] rounded mb-1 ${theme.badge}`}>
-            {teamName}
-          </span>
-        )}
+          {/* Team Badge + Date - 모바일에서 한 줄로 */}
+          <div className="flex items-center gap-2 mt-1">
+            {teamName && (
+              <span className={`inline-flex items-center px-1.5 py-0.5 text-[10px] rounded ${theme.badge}`}>
+                {teamName}
+              </span>
+            )}
+            <span className="text-[10px] text-slate-400">{formatDate(template.createdAt)}</span>
+          </div>
 
-        {/* Details */}
-        <div className="text-xs">
-          <div className="flex items-center gap-1 text-slate-500">
-            <span className="text-slate-400">생성:</span>
-            <span className="text-slate-600">{formatDate(template.createdAt)}</span>
+          {/* URL Preview - 데스크톱에서만 표시 */}
+          <div className="hidden sm:block mt-2 pt-2 border-t border-slate-100">
+            <div className="flex items-center gap-1 text-[10px] text-slate-400">
+              <Globe size={10} />
+              <span className="truncate">{window.location.host}</span>
+            </div>
           </div>
         </div>
 
-        {/* URL Preview */}
-        <div className="mt-2 pt-2 border-t border-slate-100">
-          <div className="flex items-center gap-1 text-[10px] text-slate-400">
-            <Globe size={10} />
-            <span className="truncate">{window.location.host}</span>
+        {/* Action Buttons - 모바일: 가로 1줄, 데스크톱: 2x2 그리드 */}
+        <div className="px-2 pb-2 sm:px-3 sm:pb-3 pt-0">
+          <div className="flex sm:grid sm:grid-cols-2 gap-1 border-t border-slate-100 pt-2">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpen();
+              }}
+              className="flex items-center justify-center gap-1 px-2 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded transition-colors"
+              title="새 탭에서 열기"
+            >
+              <ExternalLink size={14} />
+              <span className="hidden sm:inline">열기</span>
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onCopy();
+              }}
+              className="flex items-center justify-center gap-1 px-2 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded transition-colors"
+              title="URL 복사"
+            >
+              <Copy size={14} />
+              <span className="hidden sm:inline">복사</span>
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onEdit();
+              }}
+              className="flex items-center justify-center gap-1 px-2 py-1.5 text-xs text-blue-600 hover:bg-blue-50 rounded transition-colors"
+              title="수정"
+            >
+              <Pencil size={14} />
+              <span className="hidden sm:inline">수정</span>
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete();
+              }}
+              className="flex items-center justify-center gap-1 px-2 py-1.5 text-xs text-red-500 hover:bg-red-50 rounded transition-colors"
+              title="삭제"
+            >
+              <Trash2 size={14} />
+              <span className="hidden sm:inline">삭제</span>
+            </button>
           </div>
-        </div>
-      </div>
-
-      {/* Action Buttons - 2x2 Grid for better mobile UX */}
-      <div className="px-3 pb-3 pt-0">
-        <div className="grid grid-cols-2 gap-1 border-t border-slate-100 pt-2">
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpen();
-            }}
-            className="flex items-center justify-center gap-1 px-2 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded transition-colors"
-            title="새 탭에서 열기"
-          >
-            <ExternalLink size={14} />
-            <span>열기</span>
-          </button>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onCopy();
-            }}
-            className="flex items-center justify-center gap-1 px-2 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded transition-colors"
-            title="URL 복사"
-          >
-            <Copy size={14} />
-            <span>복사</span>
-          </button>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onEdit();
-            }}
-            className="flex items-center justify-center gap-1 px-2 py-1.5 text-xs text-blue-600 hover:bg-blue-50 rounded transition-colors"
-            title="수정"
-          >
-            <Pencil size={14} />
-            <span>수정</span>
-          </button>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onDelete();
-            }}
-            className="flex items-center justify-center gap-1 px-2 py-1.5 text-xs text-red-500 hover:bg-red-50 rounded transition-colors"
-            title="삭제"
-          >
-            <Trash2 size={14} />
-            <span>삭제</span>
-          </button>
         </div>
       </div>
     </div>
