@@ -1,7 +1,18 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Customer, CustomerCategory, CustomerStatus } from '../types';
 import { Loader2, AlertCircle, CheckCircle2, AlertTriangle, X } from 'lucide-react';
+
+// 테마 색상 프리셋 (TemplateModal.tsx와 동일)
+const THEME_PRESETS = [
+  { key: 'blue', gradient: 'from-blue-500 to-indigo-700', button: 'bg-blue-600 hover:bg-blue-700' },
+  { key: 'emerald', gradient: 'from-emerald-500 to-teal-700', button: 'bg-emerald-600 hover:bg-emerald-700' },
+  { key: 'violet', gradient: 'from-violet-500 to-purple-700', button: 'bg-violet-600 hover:bg-violet-700' },
+  { key: 'rose', gradient: 'from-rose-500 to-pink-700', button: 'bg-rose-600 hover:bg-rose-700' },
+  { key: 'amber', gradient: 'from-amber-500 to-orange-700', button: 'bg-amber-600 hover:bg-amber-700' },
+  { key: 'cyan', gradient: 'from-cyan-500 to-blue-700', button: 'bg-cyan-600 hover:bg-cyan-700' },
+  { key: 'slate', gradient: 'from-slate-600 to-slate-900', button: 'bg-slate-700 hover:bg-slate-800' },
+] as const;
 
 interface LandingPageProps {
   onSubmit: (c: Customer) => Promise<boolean>;
@@ -13,6 +24,29 @@ const LandingPage: React.FC<LandingPageProps> = ({ onSubmit }) => {
   const source = searchParams.get('source') || '랜딩페이지_직접';
   const title = searchParams.get('title') || '빠른 대출 상담';
   const description = searchParams.get('desc') || '정보를 입력하시면 5분 내로 연락드립니다.';
+
+  // 테마 색상 (URL 파라미터)
+  const themeKey = searchParams.get('theme') || 'blue';
+  const customColorParam = searchParams.get('color'); // hex without #
+
+  // 현재 테마 정보
+  const currentTheme = useMemo(() => {
+    const preset = THEME_PRESETS.find(p => p.key === themeKey);
+    if (preset) {
+      return {
+        gradient: preset.gradient,
+        button: preset.button,
+        customColor: null,
+      };
+    }
+    // 커스텀 색상일 경우
+    const customColor = customColorParam ? `#${customColorParam}` : '#3b82f6';
+    return {
+      gradient: null,
+      button: null,
+      customColor,
+    };
+  }, [themeKey, customColorParam]);
 
   // 모달 커스텀 문구 (URL 파라미터)
   const successTitle = searchParams.get('successTitle') || '접수 완료';
@@ -124,7 +158,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ onSubmit }) => {
 
             <button
               onClick={handleCloseModal}
-              className="mt-6 w-full bg-blue-600 text-white font-medium py-2.5 rounded-lg hover:bg-blue-700 transition-colors"
+              className={`mt-6 w-full text-white font-medium py-2.5 rounded-lg transition-colors ${currentTheme.button || ''}`}
+              style={!currentTheme.button ? { backgroundColor: currentTheme.customColor } : undefined}
             >
               확인
             </button>
@@ -133,7 +168,10 @@ const LandingPage: React.FC<LandingPageProps> = ({ onSubmit }) => {
       )}
 
       {/* Main Landing Page */}
-      <div className="min-h-screen bg-gradient-to-br from-blue-500 to-indigo-700 flex flex-col items-center justify-center p-4">
+      <div
+        className={`min-h-screen flex flex-col items-center justify-center p-4 ${currentTheme.gradient ? `bg-gradient-to-br ${currentTheme.gradient}` : ''}`}
+        style={!currentTheme.gradient ? { background: `linear-gradient(to bottom right, ${currentTheme.customColor}, ${currentTheme.customColor}dd)` } : undefined}
+      >
         <div className="bg-white w-full max-w-md p-8 rounded-xl shadow-2xl">
           <div className="text-center mb-8">
             <h1 className="text-3xl font-extrabold text-slate-900 mb-2">{title}</h1>
@@ -173,7 +211,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ onSubmit }) => {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-blue-600 text-white font-bold py-3 rounded-md hover:bg-blue-700 transition-colors shadow-lg mt-4 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              className={`w-full text-white font-bold py-3 rounded-md transition-colors shadow-lg mt-4 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 ${currentTheme.button || ''}`}
+              style={!currentTheme.button ? { backgroundColor: currentTheme.customColor } : undefined}
             >
               {loading ? (
                 <>

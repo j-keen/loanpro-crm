@@ -9,6 +9,12 @@ interface DbLandingTemplate {
   title: string;
   description: string;
   team_id: string | null;
+  theme_color: string | null;
+  custom_color: string | null;
+  success_title: string | null;
+  success_message: string | null;
+  duplicate_title: string | null;
+  duplicate_message: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -22,6 +28,12 @@ function dbToTemplate(row: DbLandingTemplate): LandingTemplate {
     title: row.title,
     description: row.description,
     teamId: row.team_id || undefined,
+    themeColor: row.theme_color || undefined,
+    customColor: row.custom_color || undefined,
+    successTitle: row.success_title || undefined,
+    successMessage: row.success_message || undefined,
+    duplicateTitle: row.duplicate_title || undefined,
+    duplicateMessage: row.duplicate_message || undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -51,6 +63,12 @@ export async function addTemplate(
       title: template.title,
       description: template.description,
       team_id: template.teamId || null,
+      theme_color: template.themeColor || null,
+      custom_color: template.customColor || null,
+      success_title: template.successTitle || null,
+      success_message: template.successMessage || null,
+      duplicate_title: template.duplicateTitle || null,
+      duplicate_message: template.duplicateMessage || null,
     })
     .select()
     .single();
@@ -70,6 +88,12 @@ export async function updateTemplate(template: LandingTemplate): Promise<Landing
       title: template.title,
       description: template.description,
       team_id: template.teamId || null,
+      theme_color: template.themeColor || null,
+      custom_color: template.customColor || null,
+      success_title: template.successTitle || null,
+      success_message: template.successMessage || null,
+      duplicate_title: template.duplicateTitle || null,
+      duplicate_message: template.duplicateMessage || null,
       updated_at: new Date().toISOString(),
     })
     .eq('id', template.id)

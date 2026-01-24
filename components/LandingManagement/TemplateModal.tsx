@@ -1,10 +1,22 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { X, Copy, ExternalLink, Trash2, Check, Globe, Save, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { X, Copy, ExternalLink, Trash2, Check, Globe, Save, CheckCircle2, AlertTriangle, Palette } from 'lucide-react';
 import { Team, LandingTemplate } from '../../types';
 import { useModalBackButton } from '../../hooks/useModalBackButton';
 
 type ModalMode = 'view' | 'edit' | 'create';
 type SettingsTab = 'basic' | 'modal';
+
+// 테마 색상 프리셋
+const THEME_PRESETS = [
+  { key: 'blue', label: '블루', gradient: 'from-blue-500 to-indigo-700', button: 'bg-blue-600 hover:bg-blue-700', color: '#3b82f6' },
+  { key: 'emerald', label: '에메랄드', gradient: 'from-emerald-500 to-teal-700', button: 'bg-emerald-600 hover:bg-emerald-700', color: '#10b981' },
+  { key: 'violet', label: '바이올렛', gradient: 'from-violet-500 to-purple-700', button: 'bg-violet-600 hover:bg-violet-700', color: '#8b5cf6' },
+  { key: 'rose', label: '로즈', gradient: 'from-rose-500 to-pink-700', button: 'bg-rose-600 hover:bg-rose-700', color: '#f43f5e' },
+  { key: 'amber', label: '앰버', gradient: 'from-amber-500 to-orange-700', button: 'bg-amber-600 hover:bg-amber-700', color: '#f59e0b' },
+  { key: 'cyan', label: '시안', gradient: 'from-cyan-500 to-blue-700', button: 'bg-cyan-600 hover:bg-cyan-700', color: '#06b6d4' },
+  { key: 'slate', label: '슬레이트', gradient: 'from-slate-600 to-slate-900', button: 'bg-slate-700 hover:bg-slate-800', color: '#475569' },
+  { key: 'custom', label: '커스텀', gradient: null, button: null, color: null },
+] as const;
 
 interface TemplateModalProps {
   isOpen: boolean;
@@ -22,6 +34,9 @@ interface FormData {
   title: string;
   description: string;
   teamId: string;
+  // 테마 색상
+  themeColor: string;
+  customColor: string;
   // 모달 커스터마이징
   successTitle: string;
   successMessage: string;
@@ -52,10 +67,19 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
     title: '빠른 대출 상담',
     description: '정보를 입력하시면 5분 내로 연락드립니다.',
     teamId: '',
+    themeColor: 'blue',
+    customColor: '#3b82f6',
     successTitle: '접수 완료',
     successMessage: '빠른 시일 내에 연락드리겠습니다.',
     duplicateTitle: '이미 등록된 연락처',
     duplicateMessage: '담당자가 확인 후 연락드리겠습니다.',
+  });
+
+  // 모바일 뒤로가기 버튼으로 모달 닫기
+  useModalBackButton({
+    isOpen,
+    onClose,
+    modalId: 'template-modal',
   });
 
   // Reset form when template changes or modal opens
@@ -68,6 +92,8 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
           title: template.title,
           description: template.description,
           teamId: template.teamId || '',
+          themeColor: template.themeColor || 'blue',
+          customColor: template.customColor || '#3b82f6',
           successTitle: template.successTitle || '접수 완료',
           successMessage: template.successMessage || '빠른 시일 내에 연락드리겠습니다.',
           duplicateTitle: template.duplicateTitle || '이미 등록된 연락처',
@@ -81,6 +107,8 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
           title: '빠른 대출 상담',
           description: '정보를 입력하시면 5분 내로 연락드립니다.',
           teamId: '',
+          themeColor: 'blue',
+          customColor: '#3b82f6',
           successTitle: '접수 완료',
           successMessage: '빠른 시일 내에 연락드리겠습니다.',
           duplicateTitle: '이미 등록된 연락처',
@@ -113,6 +141,23 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
   const selectedTeam = useMemo(() => {
     return teams.find(t => t.id === form.teamId);
   }, [teams, form.teamId]);
+
+  // 현재 선택된 테마 색상 정보
+  const currentTheme = useMemo(() => {
+    const preset = THEME_PRESETS.find(p => p.key === form.themeColor);
+    if (preset && preset.gradient) {
+      return {
+        gradient: preset.gradient,
+        button: preset.button,
+      };
+    }
+    // 커스텀 색상일 경우
+    return {
+      gradient: null,
+      button: null,
+      customColor: form.customColor,
+    };
+  }, [form.themeColor, form.customColor]);
 
   // Auto-fill source when team/member selected (create mode only)
   const handleTeamChange = (teamId: string) => {
@@ -149,6 +194,13 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
     if (form.source) params.set('source', form.source);
     if (form.title) params.set('title', form.title);
     if (form.description) params.set('desc', form.description);
+    // 테마 색상 파라미터
+    if (form.themeColor && form.themeColor !== 'blue') {
+      params.set('theme', form.themeColor);
+      if (form.themeColor === 'custom' && form.customColor) {
+        params.set('color', form.customColor.replace('#', ''));
+      }
+    }
     // 모달 커스터마이징 파라미터
     if (form.successTitle && form.successTitle !== '접수 완료') params.set('successTitle', form.successTitle);
     if (form.successMessage && form.successMessage !== '빠른 시일 내에 연락드리겠습니다.') params.set('successMsg', form.successMessage);
@@ -156,7 +208,7 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
     if (form.duplicateMessage && form.duplicateMessage !== '담당자가 확인 후 연락드리겠습니다.') params.set('dupMsg', form.duplicateMessage);
     const queryString = params.toString();
     return `${baseUrl}#/landing${queryString ? '?' + queryString : ''}`;
-  }, [form.source, form.title, form.description, form.successTitle, form.successMessage, form.duplicateTitle, form.duplicateMessage]);
+  }, [form.source, form.title, form.description, form.themeColor, form.customColor, form.successTitle, form.successMessage, form.duplicateTitle, form.duplicateMessage]);
 
   // Copy URL to clipboard
   const handleCopy = async () => {
@@ -194,6 +246,8 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
           title: form.title,
           description: form.description,
           teamId: form.teamId || undefined,
+          themeColor: form.themeColor || 'blue',
+          customColor: form.themeColor === 'custom' ? form.customColor : undefined,
           successTitle: form.successTitle || undefined,
           successMessage: form.successMessage || undefined,
           duplicateTitle: form.duplicateTitle || undefined,
@@ -208,6 +262,8 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
           title: form.title,
           description: form.description,
           teamId: form.teamId || undefined,
+          themeColor: form.themeColor || 'blue',
+          customColor: form.themeColor === 'custom' ? form.customColor : undefined,
           successTitle: form.successTitle || undefined,
           successMessage: form.successMessage || undefined,
           duplicateTitle: form.duplicateTitle || undefined,
@@ -312,7 +368,10 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
                   </div>
 
                   {/* Landing Page Content */}
-                  <div className="bg-gradient-to-br from-blue-500 to-indigo-700 p-4 min-h-[320px] md:min-h-[400px]">
+                  <div
+                    className={`p-4 min-h-[320px] md:min-h-[400px] ${currentTheme.gradient ? `bg-gradient-to-br ${currentTheme.gradient}` : ''}`}
+                    style={!currentTheme.gradient ? { background: `linear-gradient(to bottom right, ${form.customColor}, ${form.customColor}dd)` } : undefined}
+                  >
                     <div className="bg-white rounded-lg p-4 shadow-lg mt-4">
                       {/* Preview Header */}
                       <div className="text-center mb-6">
@@ -334,7 +393,8 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
                         </div>
                         <button
                           disabled
-                          className="w-full bg-blue-600 text-white font-medium py-3 rounded-md text-sm opacity-90 shadow-md"
+                          className={`w-full text-white font-medium py-3 rounded-md text-sm opacity-90 shadow-md ${currentTheme.button || ''}`}
+                          style={!currentTheme.button ? { backgroundColor: form.customColor } : undefined}
                         >
                           무료 상담 신청하기
                         </button>
@@ -408,7 +468,8 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
                     </p>
                     <button
                       disabled
-                      className="mt-4 w-full bg-blue-600 text-white font-medium py-2 rounded-lg text-sm opacity-90"
+                      className={`mt-4 w-full text-white font-medium py-2 rounded-lg text-sm opacity-90 ${currentTheme.button || ''}`}
+                      style={!currentTheme.button ? { backgroundColor: form.customColor } : undefined}
                     >
                       확인
                     </button>
@@ -430,7 +491,8 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
                     </p>
                     <button
                       disabled
-                      className="mt-4 w-full bg-blue-600 text-white font-medium py-2 rounded-lg text-sm opacity-90"
+                      className={`mt-4 w-full text-white font-medium py-2 rounded-lg text-sm opacity-90 ${currentTheme.button || ''}`}
+                      style={!currentTheme.button ? { backgroundColor: form.customColor } : undefined}
                     >
                       확인
                     </button>
@@ -565,6 +627,82 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
                           className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none"
                         />
                       </div>
+                    </div>
+
+                    {/* Theme Color Section */}
+                    <div className="space-y-4 pt-4">
+                      <h3 className="text-lg font-semibold text-slate-800 border-b border-slate-100 pb-2 flex items-center gap-2">
+                        <Palette size={18} className="text-slate-500" />
+                        테마 색상
+                      </h3>
+
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-3">
+                          색상 선택
+                        </label>
+                        <div className="grid grid-cols-4 gap-3">
+                          {THEME_PRESETS.map((preset) => (
+                            <button
+                              key={preset.key}
+                              type="button"
+                              onClick={() => setForm(prev => ({ ...prev, themeColor: preset.key }))}
+                              className={`relative flex flex-col items-center gap-1.5 p-3 rounded-xl border-2 transition-all ${
+                                form.themeColor === preset.key
+                                  ? 'border-blue-500 bg-blue-50 shadow-md'
+                                  : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                              }`}
+                            >
+                              {preset.key === 'custom' ? (
+                                <div
+                                  className="w-8 h-8 rounded-full border-2 border-dashed border-slate-300 flex items-center justify-center"
+                                  style={form.themeColor === 'custom' ? { backgroundColor: form.customColor, borderStyle: 'solid', borderColor: form.customColor } : undefined}
+                                >
+                                  {form.themeColor !== 'custom' && <Palette size={14} className="text-slate-400" />}
+                                </div>
+                              ) : (
+                                <div
+                                  className={`w-8 h-8 rounded-full bg-gradient-to-br ${preset.gradient} shadow-sm`}
+                                />
+                              )}
+                              <span className="text-xs font-medium text-slate-600">{preset.label}</span>
+                              {form.themeColor === preset.key && (
+                                <div className="absolute -top-1 -right-1 w-5 h-5 bg-blue-500 rounded-full flex items-center justify-center">
+                                  <Check size={12} className="text-white" />
+                                </div>
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Custom Color Picker */}
+                      {form.themeColor === 'custom' && (
+                        <div className="bg-slate-50 rounded-lg p-4">
+                          <label className="block text-sm font-medium text-slate-700 mb-2">
+                            커스텀 색상 선택
+                          </label>
+                          <div className="flex items-center gap-3">
+                            <input
+                              type="color"
+                              value={form.customColor}
+                              onChange={(e) => setForm(prev => ({ ...prev, customColor: e.target.value }))}
+                              className="w-12 h-12 rounded-lg cursor-pointer border-2 border-slate-200"
+                            />
+                            <input
+                              type="text"
+                              value={form.customColor}
+                              onChange={(e) => {
+                                const value = e.target.value;
+                                if (/^#[0-9A-Fa-f]{0,6}$/.test(value)) {
+                                  setForm(prev => ({ ...prev, customColor: value }));
+                                }
+                              }}
+                              placeholder="#3b82f6"
+                              className="flex-1 px-3 py-2 border border-slate-300 rounded-lg font-mono text-sm"
+                            />
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </>
                 ) : (

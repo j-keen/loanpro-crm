@@ -94,6 +94,9 @@ export interface LandingTemplate {
   title: string;          // URL param: title
   description: string;    // URL param: desc
   teamId?: string;        // 연결된 팀 (선택)
+  // 테마 색상
+  themeColor?: string;        // 프리셋 key (blue, emerald 등) 또는 'custom'
+  customColor?: string;       // 커스텀일 때 hex 값 (예: #3b82f6)
   // 완료 모달 커스터마이징
   successTitle?: string;      // 접수 성공 모달 제목
   successMessage?: string;    // 접수 성공 모달 메시지
