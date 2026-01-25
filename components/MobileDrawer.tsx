@@ -176,7 +176,6 @@ const MobileDrawer: React.FC<MobileDrawerProps> = ({
                   icon={<Settings size={20} />}
                   label="팀원관리"
                   active={location.pathname === '/team'}
-                  badge="데스크톱 권장"
                   onClick={onClose}
                 />
               )}
@@ -186,7 +185,6 @@ const MobileDrawer: React.FC<MobileDrawerProps> = ({
                   icon={<Database size={20} />}
                   label="관리자"
                   active={location.pathname === '/admin'}
-                  badge="데스크톱 권장"
                   onClick={onClose}
                 />
               )}
