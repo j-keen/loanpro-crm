@@ -4,7 +4,7 @@ import { Team, LandingTemplate } from '../../types';
 import { useModalBackButton } from '../../hooks/useModalBackButton';
 
 type ModalMode = 'view' | 'edit' | 'create';
-type SettingsTab = 'basic' | 'modal';
+type SettingsTab = 'basic' | 'theme' | 'modal';
 
 // 테마 색상 프리셋
 const THEME_PRESETS = [
@@ -349,10 +349,10 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
           {/* Left Column: Preview Area */}
           <div className={`w-full md:w-5/12 bg-slate-100 p-4 md:p-6 overflow-y-auto flex-col items-center justify-start md:justify-center border-r border-slate-200 ${mobileView === 'form' ? 'hidden md:flex' : 'flex'}`}>
             <h3 className="text-sm font-medium text-slate-500 mb-4">
-              {activeTab === 'basic' ? '랜딩페이지 미리보기' : '완료 모달 미리보기'}
+              {activeTab === 'modal' ? '완료 모달 미리보기' : '랜딩페이지 미리보기'}
             </h3>
 
-            {activeTab === 'basic' ? (
+            {activeTab !== 'modal' ? (
               /* Landing Page Preview */
               <>
                 <div className="border border-slate-300 rounded-2xl overflow-hidden shadow-xl w-full max-w-[320px] bg-white">
@@ -516,13 +516,22 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
                 기본 설정
               </button>
               <button
+                onClick={() => setActiveTab('theme')}
+                className={`px-4 py-2.5 text-sm font-medium transition-colors border-b-2 -mb-px ${activeTab === 'theme'
+                    ? 'text-blue-600 border-blue-600'
+                    : 'text-slate-500 border-transparent hover:text-slate-700 hover:border-slate-300'
+                  }`}
+              >
+                테마 색상
+              </button>
+              <button
                 onClick={() => setActiveTab('modal')}
                 className={`px-4 py-2.5 text-sm font-medium transition-colors border-b-2 -mb-px ${activeTab === 'modal'
                     ? 'text-blue-600 border-blue-600'
                     : 'text-slate-500 border-transparent hover:text-slate-700 hover:border-slate-300'
                   }`}
               >
-                접수 완료 모달 설정
+                완료 모달
               </button>
             </div>
 
@@ -628,83 +637,83 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
                         />
                       </div>
                     </div>
+                  </>
+                ) : activeTab === 'theme' ? (
+                  /* Theme Color Tab */
+                  <div className="space-y-4">
+                    <h3 className="text-lg font-semibold text-slate-800 border-b border-slate-100 pb-2 flex items-center gap-2">
+                      <Palette size={18} className="text-slate-500" />
+                      테마 색상
+                    </h3>
 
-                    {/* Theme Color Section */}
-                    <div className="space-y-4 pt-4">
-                      <h3 className="text-lg font-semibold text-slate-800 border-b border-slate-100 pb-2 flex items-center gap-2">
-                        <Palette size={18} className="text-slate-500" />
-                        테마 색상
-                      </h3>
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-3">
+                        색상 선택
+                      </label>
+                      <div className="grid grid-cols-4 gap-3">
+                        {THEME_PRESETS.map((preset) => (
+                          <button
+                            key={preset.key}
+                            type="button"
+                            onClick={() => setForm(prev => ({ ...prev, themeColor: preset.key }))}
+                            className={`relative flex flex-col items-center gap-1.5 p-3 rounded-xl border-2 transition-all ${
+                              form.themeColor === preset.key
+                                ? 'border-blue-500 bg-blue-50 shadow-md'
+                                : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                            }`}
+                          >
+                            {preset.key === 'custom' ? (
+                              <div
+                                className="w-8 h-8 rounded-full border-2 border-dashed border-slate-300 flex items-center justify-center"
+                                style={form.themeColor === 'custom' ? { backgroundColor: form.customColor, borderStyle: 'solid', borderColor: form.customColor } : undefined}
+                              >
+                                {form.themeColor !== 'custom' && <Palette size={14} className="text-slate-400" />}
+                              </div>
+                            ) : (
+                              <div
+                                className={`w-8 h-8 rounded-full bg-gradient-to-br ${preset.gradient} shadow-sm`}
+                              />
+                            )}
+                            <span className="text-xs font-medium text-slate-600">{preset.label}</span>
+                            {form.themeColor === preset.key && (
+                              <div className="absolute -top-1 -right-1 w-5 h-5 bg-blue-500 rounded-full flex items-center justify-center">
+                                <Check size={12} className="text-white" />
+                              </div>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
 
-                      <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-3">
-                          색상 선택
+                    {/* Custom Color Picker */}
+                    {form.themeColor === 'custom' && (
+                      <div className="bg-slate-50 rounded-lg p-4">
+                        <label className="block text-sm font-medium text-slate-700 mb-2">
+                          커스텀 색상 선택
                         </label>
-                        <div className="grid grid-cols-4 gap-3">
-                          {THEME_PRESETS.map((preset) => (
-                            <button
-                              key={preset.key}
-                              type="button"
-                              onClick={() => setForm(prev => ({ ...prev, themeColor: preset.key }))}
-                              className={`relative flex flex-col items-center gap-1.5 p-3 rounded-xl border-2 transition-all ${
-                                form.themeColor === preset.key
-                                  ? 'border-blue-500 bg-blue-50 shadow-md'
-                                  : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'
-                              }`}
-                            >
-                              {preset.key === 'custom' ? (
-                                <div
-                                  className="w-8 h-8 rounded-full border-2 border-dashed border-slate-300 flex items-center justify-center"
-                                  style={form.themeColor === 'custom' ? { backgroundColor: form.customColor, borderStyle: 'solid', borderColor: form.customColor } : undefined}
-                                >
-                                  {form.themeColor !== 'custom' && <Palette size={14} className="text-slate-400" />}
-                                </div>
-                              ) : (
-                                <div
-                                  className={`w-8 h-8 rounded-full bg-gradient-to-br ${preset.gradient} shadow-sm`}
-                                />
-                              )}
-                              <span className="text-xs font-medium text-slate-600">{preset.label}</span>
-                              {form.themeColor === preset.key && (
-                                <div className="absolute -top-1 -right-1 w-5 h-5 bg-blue-500 rounded-full flex items-center justify-center">
-                                  <Check size={12} className="text-white" />
-                                </div>
-                              )}
-                            </button>
-                          ))}
+                        <div className="flex items-center gap-3">
+                          <input
+                            type="color"
+                            value={form.customColor}
+                            onChange={(e) => setForm(prev => ({ ...prev, customColor: e.target.value }))}
+                            className="w-12 h-12 rounded-lg cursor-pointer border-2 border-slate-200"
+                          />
+                          <input
+                            type="text"
+                            value={form.customColor}
+                            onChange={(e) => {
+                              const value = e.target.value;
+                              if (/^#[0-9A-Fa-f]{0,6}$/.test(value)) {
+                                setForm(prev => ({ ...prev, customColor: value }));
+                              }
+                            }}
+                            placeholder="#3b82f6"
+                            className="flex-1 px-3 py-2 border border-slate-300 rounded-lg font-mono text-sm"
+                          />
                         </div>
                       </div>
-
-                      {/* Custom Color Picker */}
-                      {form.themeColor === 'custom' && (
-                        <div className="bg-slate-50 rounded-lg p-4">
-                          <label className="block text-sm font-medium text-slate-700 mb-2">
-                            커스텀 색상 선택
-                          </label>
-                          <div className="flex items-center gap-3">
-                            <input
-                              type="color"
-                              value={form.customColor}
-                              onChange={(e) => setForm(prev => ({ ...prev, customColor: e.target.value }))}
-                              className="w-12 h-12 rounded-lg cursor-pointer border-2 border-slate-200"
-                            />
-                            <input
-                              type="text"
-                              value={form.customColor}
-                              onChange={(e) => {
-                                const value = e.target.value;
-                                if (/^#[0-9A-Fa-f]{0,6}$/.test(value)) {
-                                  setForm(prev => ({ ...prev, customColor: value }));
-                                }
-                              }}
-                              placeholder="#3b82f6"
-                              className="flex-1 px-3 py-2 border border-slate-300 rounded-lg font-mono text-sm"
-                            />
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </>
+                    )}
+                  </div>
                 ) : (
                   /* Modal Settings Tab */
                   <div className="space-y-6">
