@@ -6,6 +6,27 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 LoanPro CRM is a Korean-language loan customer relationship management system built with React + Supabase. It features real-time dashboards, customer tracking with duplicate detection, team management, landing page templates, and a public intake form.
 
+## Architecture Diagram
+
+See [docs/architecture/diagrams.md](./docs/architecture/diagrams.md) for visual Mermaid diagrams.
+
+```text
+┌─────────────────────────────────────────────────────────────┐
+│                    Presentation Layer                        │
+│  App.tsx → Dashboard, CustomerList, TeamMgmt, LandingPage   │
+├─────────────────────────────────────────────────────────────┤
+│                    Context Layer (AuthContext)               │
+├─────────────────────────────────────────────────────────────┤
+│           Custom Hooks (useCustomers, useTeams, ...)        │
+├─────────────────────────────────────────────────────────────┤
+│        Service Layer (customerService, teamService, ...)     │
+├─────────────────────────────────────────────────────────────┤
+│          Transformers (snake_case ↔ camelCase)              │
+├─────────────────────────────────────────────────────────────┤
+│                 Supabase (PostgreSQL + Realtime)            │
+└─────────────────────────────────────────────────────────────┘
+```
+
 ## Commands
 
 ```bash
@@ -14,6 +35,8 @@ npm run dev      # Start Vite dev server
 npm run build    # Production build to /dist
 npm run preview  # Preview production build
 npm run seed     # Populate database with sample data (tsx scripts/seed.ts)
+npm run test     # Run Playwright E2E tests
+npm run test:unit # Run Vitest unit tests
 ```
 
 ## Folder Structure
@@ -21,6 +44,7 @@ npm run seed     # Populate database with sample data (tsx scripts/seed.ts)
 ```
 ├── components/          # React UI components
 │   ├── Dashboard/       # Dashboard sub-components (KPI, charts, notices)
+│   ├── CustomerList/    # CustomerList sub-components (filters, actions)
 │   ├── LandingManagement/  # Landing template management
 │   └── ui/              # Shared UI (LoadingSpinner, ErrorMessage)
 ├── hooks/               # 12 custom hooks (useCustomers, useAuth, etc.)
@@ -29,6 +53,7 @@ npm run seed     # Populate database with sample data (tsx scripts/seed.ts)
 ├── lib/                 # supabase.ts (client config)
 ├── utils/               # permissions.ts (RBAC helpers)
 ├── scripts/migrations/  # SQL migration files (002_, 003_, ...)
+├── tests/               # Playwright E2E and Vitest unit tests
 └── types.ts             # All TypeScript interfaces
 ```
 
@@ -45,7 +70,8 @@ Components → Hooks (useCustomers, useTeams) → Services → Supabase
 - **Auth**: `AuthContext` wraps the app, provides `user`, `profile` (TeamMember), `signIn`, `signOut`
 - **Data**: Custom hooks (`useCustomers`, `useTeams`, `useLandingTemplates`, `useGlobalSettings`, `useActivityLogs`) fetch from Supabase and manage local state
 - **Props**: Data flows down from `AuthenticatedApp` component to child routes
-- **Auto-refresh**: Data refreshes every 5 minutes in `AuthenticatedApp`
+- **Realtime**: Hooks subscribe to Supabase Realtime channels with mutation tracking to avoid duplicate updates
+- **Backup polling**: Data refreshes every 15 minutes as failsafe
 
 ### Routing (HashRouter)
 - `/` - Dashboard
@@ -90,6 +116,85 @@ Services in `services/` handle all Supabase operations:
 - **Styling**: Tailwind CSS via CDN in index.html (not PostCSS)
 - **Charts**: Recharts for dashboard analytics
 - **RBAC filtering**: Customers/templates filtered in `App.tsx` based on user role (`filteredCustomers`, `filteredTemplates`)
+
+## Error Handling
+
+### Network Errors
+- **15-second timeout** with AbortController in Supabase client
+- Fetch operations automatically abort after timeout
+- Error messages displayed via `ErrorMessage` component
+
+### Auth Errors
+- **setTimeout(0) deferral** for auth state initialization to avoid race conditions
+- **15-second fallback timeout** if auth session never resolves
+- Graceful fallback to login page on auth failures
+
+### Bulk Operation Errors
+- **Promise.allSettled** returns partial success for bulk operations
+- Failed operations logged individually
+- Success count displayed to user even if some operations fail
+
+### Component Error Display
+- **LoadingSpinner**: Shown during async operations
+- **ErrorMessage**: Displays user-friendly error messages in Korean
+- Network errors auto-retry with exponential backoff (in hooks)
+
+## Performance Considerations
+
+### Mutation Tracking with recentMutationsRef
+- **2-second debounce** prevents duplicate updates from Realtime subscriptions
+- Tracks recent local mutations (add, update, delete) by ID
+- Ignores Realtime events for recently mutated entities
+
+### Memoization
+- **useMemo for filteredCustomers**: RBAC filtering only recalculates when customers or profile changes
+- **useMemo for memberMap**: Team member lookup map cached for quick assignee resolution
+- Prevents unnecessary re-renders in large lists
+
+### Lazy Loading
+- **Mobile infinite scroll** with IntersectionObserver
+- Loads 20 customers initially, then 20 more on scroll
+- Desktop shows full list with virtualization
+
+### Fetch Optimization
+- **Relations fetched in parallel**: Customer history and memos fetched concurrently
+- **Selective fetching**: Only fetch relations when needed (e.g., detail view)
+- **Debounced search**: Search input debounced 300ms to reduce DB queries
+
+## Implicit Conventions
+
+### Naming Conventions
+| Context | Convention | Example |
+|---------|-----------|---------|
+| Database columns | `snake_case` | `assigned_team_id`, `created_at` |
+| TypeScript interfaces | `PascalCase` | `Customer`, `TeamMember` |
+| TypeScript properties | `camelCase` | `assignedTeamId`, `createdAt` |
+| React components | `PascalCase` | `CustomerList`, `Dashboard` |
+| Hooks | `use` prefix + `camelCase` | `useCustomers`, `useAuth` |
+| Services | `camelCase` suffix `Service` | `customerService`, `teamService` |
+| Utilities | `camelCase` | `canDeleteCustomer`, `filterByRole` |
+
+### File Organization
+- **One component per file**: Components in `components/` directory
+- **Co-located subcomponents**: Dashboard/ contains all dashboard sub-components
+- **Shared utilities**: `utils/` for cross-cutting concerns
+- **Service layer separation**: All Supabase logic isolated in `services/`
+
+### Korean Text
+- **All UI text in Korean**: Labels, buttons, messages, placeholders
+- **Variable names in English**: Code-level identifiers remain English
+- **Comments in Korean**: Code comments written in Korean for Korean team
+
+### Null vs Undefined Handling
+- **Database nulls**: Represented as `null` in TypeScript
+- **Optional properties**: Use `undefined` for optional props
+- **Transformers**: Convert DB `null` to empty string `''` or `0` for UI
+- **Form defaults**: Use `''` for string inputs, `0` for numbers
+
+### Commit Messages
+- **한글로 작성**: All commit messages in Korean
+- **동사로 시작**: Start with action verb (추가, 수정, 삭제, 개선)
+- **명확한 범위**: Specify affected area (로그인, 고객 목록, 대시보드)
 
 ## Environment Variables
 
@@ -173,6 +278,7 @@ const response = await fetch(url, {
 | 팀원 수정/삭제 | ✓ | ✓ (자기 팀) | ✗ |
 | 랜딩 관리 | 전체 | 자기 팀만 | ✗ |
 | 관리자 도구 (CSV) | ✓ | ✗ | ✗ |
+| 활동 로그 조회 | 전체 | 자기 팀만 | 본인만 |
 
 **구현 위치:**
 - 권한 정의: `utils/permissions.ts`
@@ -188,6 +294,8 @@ const response = await fetch(url, {
 | `CustomerList.tsx` | 60KB | Bulk operations, table rendering |
 | `types.ts` | 7KB | Shared across all components |
 | `transformers.ts` | 7KB | DB ↔ App field mapping |
+| `useCustomers.ts` | 8KB | Customer state + realtime subscriptions |
+| `useAuth.ts` | 7KB | Auth flow + profile fetch |
 
 ### Code Patterns
 - **Transformers**: `services/transformers.ts` converts DB `snake_case` ↔ app `camelCase`
@@ -196,10 +304,58 @@ const response = await fetch(url, {
 - **Timeouts**: Supabase client has 15-second fetch timeout with AbortController
 
 ### When Adding New Fields
-1. Add to interface in `types.ts`
-2. Add mapping in `transformers.ts` (both directions)
-3. Create migration in `scripts/migrations/` (increment number)
-4. Run migration in Supabase SQL Editor
+
+Follow this checklist with code examples:
+
+```typescript
+// 1. Add to interface in types.ts
+interface Customer {
+  // ... existing fields
+  newField: string;  // Add here
+}
+
+// 2. Add DB type in transformers.ts
+interface DbCustomer {
+  // ... existing fields
+  new_field: string | null;  // snake_case with null type
+}
+
+// 3. Add mapping in transformers.ts (both directions)
+
+// In dbToCustomer function:
+export function dbToCustomer(db: DbCustomer): Customer {
+  return {
+    // ... existing mappings
+    newField: db.new_field || '',  // Handle null → empty string
+  };
+}
+
+// In customerToDb function:
+export function customerToDb(customer: Partial<Customer>): Partial<DbCustomer> {
+  return {
+    // ... existing mappings
+    new_field: customer.newField || null,  // Convert empty → null for DB
+  };
+}
+
+// 4. Create migration in scripts/migrations/
+// File: scripts/migrations/XXX_add_new_field.sql
+ALTER TABLE customers ADD COLUMN new_field TEXT;
+
+// 5. Run migration in Supabase SQL Editor
+```
+
+## Architecture Decisions
+
+This project follows documented Architecture Decision Records (ADRs):
+
+- **ADR-001: React + Supabase Tech Stack** - Why React with Supabase over other options
+- **ADR-002: Transformer Pattern** - Why we convert snake_case ↔ camelCase at service boundary
+- **ADR-003: RBAC Strategy** - How role-based access control is implemented client-side
+- **ADR-004: Realtime Pattern** - Why Realtime subscriptions with mutation tracking
+- **ADR-005: HashRouter** - Why HashRouter instead of BrowserRouter for deployment
+
+See [docs/architecture/adr/](./docs/architecture/adr/) for full ADR documentation.
 
 ## Branch Workflow
 
@@ -251,5 +407,5 @@ git push -u origin dev        # dev 푸시 (프리뷰 배포)
 ## Notes
 
 - All UI text is in Korean
-- No testing framework configured
+- Playwright for E2E tests, Vitest for unit tests
 - User accounts created via Supabase Dashboard > Authentication > Users
