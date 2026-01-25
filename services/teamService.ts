@@ -1,6 +1,59 @@
 import { supabase } from '../lib/supabase';
 import { Team, TeamMember } from '../types';
 import { DbTeam, DbTeamMember, dbToTeam, dbToTeamMember } from './transformers';
+import { RealtimeChannel, RealtimePostgresChangesPayload } from '@supabase/supabase-js';
+
+export interface TeamRealtimePayload {
+  eventType: 'INSERT' | 'UPDATE' | 'DELETE';
+  new: DbTeam | null;
+  old: { id: string } | null;
+}
+
+export interface MemberRealtimePayload {
+  eventType: 'INSERT' | 'UPDATE' | 'DELETE';
+  new: DbTeamMember | null;
+  old: { id: string } | null;
+}
+
+// Subscribe to teams table changes
+export function subscribeTeamUpdates(
+  callback: (payload: TeamRealtimePayload) => void
+): RealtimeChannel {
+  return supabase
+    .channel('public:teams')
+    .on(
+      'postgres_changes' as never,
+      { event: '*', schema: 'public', table: 'teams' },
+      (payload: RealtimePostgresChangesPayload<DbTeam>) => {
+        callback({
+          eventType: payload.eventType as 'INSERT' | 'UPDATE' | 'DELETE',
+          new: payload.new as DbTeam | null,
+          old: payload.old as { id: string } | null,
+        });
+      }
+    )
+    .subscribe();
+}
+
+// Subscribe to team_members table changes
+export function subscribeMemberUpdates(
+  callback: (payload: MemberRealtimePayload) => void
+): RealtimeChannel {
+  return supabase
+    .channel('public:team_members')
+    .on(
+      'postgres_changes' as never,
+      { event: '*', schema: 'public', table: 'team_members' },
+      (payload: RealtimePostgresChangesPayload<DbTeamMember>) => {
+        callback({
+          eventType: payload.eventType as 'INSERT' | 'UPDATE' | 'DELETE',
+          new: payload.new as DbTeamMember | null,
+          old: payload.old as { id: string } | null,
+        });
+      }
+    )
+    .subscribe();
+}
 
 // Fetch all teams with their members
 export async function fetchTeams(): Promise<Team[]> {

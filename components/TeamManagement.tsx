@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import { Team, TeamMember } from '../types';
 import { Shield, Users, Plus, Trash2, X, Key, Copy, Check, RefreshCw, AlertTriangle, User, Pencil } from 'lucide-react';
 import { createMemberCredentials } from '../services/teamService';
 import { logTeamCreate, logMemberCreate, logMemberDelete } from '../services/activityLogService';
+import { useModalBackButton } from '../hooks/useModalBackButton';
 import {
   DndContext,
   DragEndEvent,
@@ -82,6 +83,36 @@ const TeamManagement: React.FC<TeamManagementProps> = ({
   const [editMemberRole, setEditMemberRole] = useState<'Admin' | 'Manager' | 'Staff'>('Staff');
   const [editMemberTeamId, setEditMemberTeamId] = useState<string>('');
   const [editLoading, setEditLoading] = useState(false);
+
+  // 모바일 뒤로가기 버튼으로 모달 닫기 (간단한 닫기 - 상세 정리는 기존 핸들러에서)
+  const closeAddTeamModal = useCallback(() => setIsAddTeamModalOpen(false), []);
+  const closeAddMemberModal = useCallback(() => setIsAddMemberModalOpen(false), []);
+  const closeCredentialModal = useCallback(() => setIsCredentialModalOpen(false), []);
+  const closeEditMemberModal = useCallback(() => setIsEditMemberModalOpen(false), []);
+
+  useModalBackButton({
+    isOpen: isAddTeamModalOpen,
+    onClose: closeAddTeamModal,
+    modalId: 'add-team-modal',
+  });
+
+  useModalBackButton({
+    isOpen: isAddMemberModalOpen,
+    onClose: closeAddMemberModal,
+    modalId: 'add-member-modal',
+  });
+
+  useModalBackButton({
+    isOpen: isCredentialModalOpen,
+    onClose: closeCredentialModal,
+    modalId: 'credential-modal',
+  });
+
+  useModalBackButton({
+    isOpen: isEditMemberModalOpen,
+    onClose: closeEditMemberModal,
+    modalId: 'edit-member-modal',
+  });
 
   // DnD sensors
   const sensors = useSensors(

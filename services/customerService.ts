@@ -9,6 +9,33 @@ import {
 } from './transformers';
 import { notifyCustomerNew } from './notificationService';
 import { logLandingSubmission } from './activityLogService';
+import { RealtimeChannel, RealtimePostgresChangesPayload } from '@supabase/supabase-js';
+
+export interface CustomerRealtimePayload {
+  eventType: 'INSERT' | 'UPDATE' | 'DELETE';
+  new: DbCustomer | null;
+  old: { id: string } | null;
+}
+
+// Subscribe to customer table changes
+export function subscribeCustomerUpdates(
+  callback: (payload: CustomerRealtimePayload) => void
+): RealtimeChannel {
+  return supabase
+    .channel('public:customers')
+    .on(
+      'postgres_changes' as never,
+      { event: '*', schema: 'public', table: 'customers' },
+      (payload: RealtimePostgresChangesPayload<DbCustomer>) => {
+        callback({
+          eventType: payload.eventType as 'INSERT' | 'UPDATE' | 'DELETE',
+          new: payload.new as DbCustomer | null,
+          old: payload.old as { id: string } | null,
+        });
+      }
+    )
+    .subscribe();
+}
 
 // Fetch all customers with their history and memos
 export async function fetchCustomers(): Promise<Customer[]> {

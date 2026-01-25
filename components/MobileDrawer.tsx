@@ -145,12 +145,14 @@ const MobileDrawer: React.FC<MobileDrawerProps> = ({
             icon={<LayoutDashboard size={20} />}
             label="대시보드"
             active={location.pathname === '/'}
+            onClick={onClose}
           />
           <DrawerNavItem
             to="/customers"
             icon={<Users size={20} />}
             label="고객관리"
             active={location.pathname === '/customers'}
+            onClick={onClose}
           />
 
           {(canAccessLandingManagement || canAccessTeamManagement || canAccessAdminTools) && (
@@ -165,6 +167,7 @@ const MobileDrawer: React.FC<MobileDrawerProps> = ({
                   icon={<Link2 size={20} />}
                   label="랜딩관리"
                   active={location.pathname === '/landing-mgmt'}
+                  onClick={onClose}
                 />
               )}
               {canAccessTeamManagement && (
@@ -174,6 +177,7 @@ const MobileDrawer: React.FC<MobileDrawerProps> = ({
                   label="팀원관리"
                   active={location.pathname === '/team'}
                   badge="데스크톱 권장"
+                  onClick={onClose}
                 />
               )}
               {canAccessAdminTools && (
@@ -183,6 +187,7 @@ const MobileDrawer: React.FC<MobileDrawerProps> = ({
                   label="관리자"
                   active={location.pathname === '/admin'}
                   badge="데스크톱 권장"
+                  onClick={onClose}
                 />
               )}
             </>

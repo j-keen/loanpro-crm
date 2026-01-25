@@ -124,12 +124,13 @@ const AuthenticatedApp: React.FC<AuthenticatedAppProps> = ({ userEmail, onSignOu
   const loading = customersLoading || teamsLoading || templatesLoading || brandingLoading;
   const error = customersError || teamsError || templatesError;
 
-  // Auto-refresh data every 5 minutes (hooks는 조건부 return 전에 위치해야 함)
+  // Backup polling every 15 minutes (Realtime이 주요 동기화 수단, 이건 백업용)
   useEffect(() => {
     const interval = setInterval(() => {
+      console.log('[App] Backup polling triggered');
       refetchCustomers();
       refetchTeams();
-    }, 5 * 60 * 1000);
+    }, 15 * 60 * 1000);
     return () => clearInterval(interval);
   }, [refetchCustomers, refetchTeams]);
 

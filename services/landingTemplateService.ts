@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { LandingTemplate } from '../types';
+import { RealtimeChannel, RealtimePostgresChangesPayload } from '@supabase/supabase-js';
 
 // Database row type (snake_case from Supabase)
 interface DbLandingTemplate {
@@ -113,4 +114,30 @@ export async function deleteTemplate(id: string): Promise<void> {
     .eq('id', id);
 
   if (error) throw error;
+}
+
+export interface TemplateRealtimePayload {
+  eventType: 'INSERT' | 'UPDATE' | 'DELETE';
+  new: DbLandingTemplate | null;
+  old: { id: string } | null;
+}
+
+// Subscribe to landing_templates table changes
+export function subscribeTemplateUpdates(
+  callback: (payload: TemplateRealtimePayload) => void
+): RealtimeChannel {
+  return supabase
+    .channel('public:landing_templates')
+    .on(
+      'postgres_changes' as never,
+      { event: '*', schema: 'public', table: 'landing_templates' },
+      (payload: RealtimePostgresChangesPayload<DbLandingTemplate>) => {
+        callback({
+          eventType: payload.eventType as 'INSERT' | 'UPDATE' | 'DELETE',
+          new: payload.new as DbLandingTemplate | null,
+          old: payload.old as { id: string } | null,
+        });
+      }
+    )
+    .subscribe();
 }

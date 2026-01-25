@@ -106,7 +106,7 @@ const LandingURLTab: React.FC<LandingURLTabProps> = ({
               <Plus size={20} className="text-slate-400 group-hover:text-blue-500 transition-colors" />
             </div>
           </div>
-          <div className="flex-1 flex items-center sm:block sm:text-center px-3 sm:px-0">
+          <div className="flex-1 sm:flex-none flex items-center sm:block sm:text-center px-3 sm:px-0">
             <Plus size={16} className="sm:hidden text-slate-400 group-hover:text-blue-500 mr-2" />
             <div>
               <span className="text-slate-500 text-sm font-medium group-hover:text-blue-600 transition-colors block">
