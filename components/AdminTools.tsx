@@ -790,6 +790,23 @@ const parseUserAgent = (ua: string): ParsedUserAgent => {
   return { browser: browserStr, os: osStr, device: deviceType };
 };
 
+// 국가 코드 → 국기 이모지 변환
+const countryCodeToFlag = (code: string | null): string => {
+  if (!code) return '';
+  return code
+    .toUpperCase()
+    .split('')
+    .map(char => String.fromCodePoint(127397 + char.charCodeAt(0)))
+    .join('');
+};
+
+// 위치 정보 포매팅
+const formatLocation = (country: string | null, city: string | null): string => {
+  if (!country) return '';
+  const flag = countryCodeToFlag(country);
+  return city ? `${flag} ${city}` : flag;
+};
+
 // 탭 타입
 type ViewTab = 'byUser' | 'byIp' | 'history';
 
@@ -801,6 +818,8 @@ interface UserStat {
   uniqueIps: number;
   lastLogin: string;
   lastAgent: string;
+  lastCountry: string | null;
+  lastCity: string | null;
 }
 
 // IP별 집계 타입
@@ -809,6 +828,8 @@ interface IpStat {
   userCount: number;
   totalLogins: number;
   lastLogin: string;
+  country: string | null;
+  city: string | null;
 }
 
 // 통합 모달 데이터 타입
@@ -817,7 +838,7 @@ interface ModalData {
   userId?: string;
   userName?: string;
   ip?: string;
-  ipStats?: { ip: string; count: number; lastLogin: string }[];
+  ipStats?: { ip: string; count: number; lastLogin: string; country: string | null; city: string | null }[];
   userStats?: { userId: string; userName: string; count: number; lastLogin: string }[];
   lastAgent?: string;
 }
@@ -881,7 +902,7 @@ const LoginHistory: React.FC = () => {
     try {
       const { data } = await supabase
         .from('login_history')
-        .select('user_id, ip_address, logged_in_at, user_agent')
+        .select('user_id, ip_address, logged_in_at, user_agent, country, city')
         .order('logged_in_at', { ascending: false });
 
       const userMap = new Map<string, {
@@ -889,15 +910,19 @@ const LoginHistory: React.FC = () => {
         count: number;
         lastLogin: string;
         lastAgent: string;
+        lastCountry: string | null;
+        lastCity: string | null;
       }>();
 
-      data?.forEach((r: { user_id: string; ip_address: string; logged_in_at: string; user_agent: string }) => {
+      data?.forEach((r: { user_id: string; ip_address: string; logged_in_at: string; user_agent: string; country: string | null; city: string | null }) => {
         if (!userMap.has(r.user_id)) {
           userMap.set(r.user_id, {
             ips: new Set(),
             count: 0,
             lastLogin: r.logged_in_at,
-            lastAgent: r.user_agent
+            lastAgent: r.user_agent,
+            lastCountry: r.country,
+            lastCity: r.city
           });
         }
         const stat = userMap.get(r.user_id)!;
@@ -912,7 +937,9 @@ const LoginHistory: React.FC = () => {
           totalLogins: s.count,
           uniqueIps: s.ips.size,
           lastLogin: s.lastLogin,
-          lastAgent: s.lastAgent
+          lastAgent: s.lastAgent,
+          lastCountry: s.lastCountry,
+          lastCity: s.lastCity
         }))
         .sort((a, b) => b.totalLogins - a.totalLogins);
 
@@ -936,21 +963,25 @@ const LoginHistory: React.FC = () => {
     try {
       const { data } = await supabase
         .from('login_history')
-        .select('user_id, ip_address, logged_in_at')
+        .select('user_id, ip_address, logged_in_at, country, city')
         .order('logged_in_at', { ascending: false });
 
       const ipMap = new Map<string, {
         users: Set<string>;
         count: number;
         lastLogin: string;
+        country: string | null;
+        city: string | null;
       }>();
 
-      data?.forEach((r: { user_id: string; ip_address: string; logged_in_at: string }) => {
+      data?.forEach((r: { user_id: string; ip_address: string; logged_in_at: string; country: string | null; city: string | null }) => {
         if (!ipMap.has(r.ip_address)) {
           ipMap.set(r.ip_address, {
             users: new Set(),
             count: 0,
-            lastLogin: r.logged_in_at
+            lastLogin: r.logged_in_at,
+            country: r.country,
+            city: r.city
           });
         }
         const stat = ipMap.get(r.ip_address)!;
@@ -963,7 +994,9 @@ const LoginHistory: React.FC = () => {
           ip,
           userCount: s.users.size,
           totalLogins: s.count,
-          lastLogin: s.lastLogin
+          lastLogin: s.lastLogin,
+          country: s.country,
+          city: s.city
         }))
         .sort((a, b) => b.totalLogins - a.totalLogins);
 
@@ -1034,12 +1067,13 @@ const LoginHistory: React.FC = () => {
         return;
       }
 
-      const headers = ['사용자', 'IP 주소', '브라우저', 'OS', '디바이스', '로그인 시간', 'User Agent 원본'];
+      const headers = ['사용자', 'IP 주소', '위치', '브라우저', 'OS', '디바이스', '로그인 시간', 'User Agent 원본'];
       const rows = data.map((r: LoginHistoryRecord) => {
         const parsed = parseUserAgent(r.user_agent);
         return [
           usersMap[r.user_id] || r.user_id,
           r.ip_address,
+          formatLocation(r.country, r.city) || '-',
           parsed.browser,
           parsed.os,
           parsed.device,
@@ -1085,20 +1119,20 @@ const LoginHistory: React.FC = () => {
     try {
       const { data } = await supabase
         .from('login_history')
-        .select('ip_address, logged_in_at')
+        .select('ip_address, logged_in_at, country, city')
         .eq('user_id', userId)
         .order('logged_in_at', { ascending: false });
 
-      const ipMap = new Map<string, { count: number; lastLogin: string }>();
-      data?.forEach((r: { ip_address: string; logged_in_at: string }) => {
+      const ipMap = new Map<string, { count: number; lastLogin: string; country: string | null; city: string | null }>();
+      data?.forEach((r: { ip_address: string; logged_in_at: string; country: string | null; city: string | null }) => {
         if (!ipMap.has(r.ip_address)) {
-          ipMap.set(r.ip_address, { count: 0, lastLogin: r.logged_in_at });
+          ipMap.set(r.ip_address, { count: 0, lastLogin: r.logged_in_at, country: r.country, city: r.city });
         }
         ipMap.get(r.ip_address)!.count++;
       });
 
       const ipStats = Array.from(ipMap.entries())
-        .map(([ip, s]) => ({ ip, count: s.count, lastLogin: s.lastLogin }))
+        .map(([ip, s]) => ({ ip, count: s.count, lastLogin: s.lastLogin, country: s.country, city: s.city }))
         .sort((a, b) => b.count - a.count);
 
       setModalData({ type: 'user', userId, userName, lastAgent, ipStats });
@@ -1251,7 +1285,7 @@ const LoginHistory: React.FC = () => {
                   </div>
                   <div className="flex items-center justify-between text-xs text-gray-500">
                     <span>IP {stat.uniqueIps}개 사용</span>
-                    <span>{new Date(stat.lastLogin).toLocaleDateString()}</span>
+                    <span>{formatLocation(stat.lastCountry, stat.lastCity) || ''} {new Date(stat.lastLogin).toLocaleDateString()}</span>
                   </div>
                 </div>
               ))
@@ -1266,16 +1300,17 @@ const LoginHistory: React.FC = () => {
                   <th className="px-4 py-3">담당자</th>
                   <th className="px-4 py-3 text-right">총 접속</th>
                   <th className="px-4 py-3 text-right">사용 IP 수</th>
+                  <th className="px-4 py-3">최근 위치</th>
                   <th className="px-4 py-3 text-right">최근 접속</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {loading ? (
-                  <tr><td colSpan={4} className="p-8 text-center text-gray-500">
+                  <tr><td colSpan={5} className="p-8 text-center text-gray-500">
                     <Loader2 className="w-5 h-5 animate-spin inline mr-2" />로딩 중...
                   </td></tr>
                 ) : userStatsList.length === 0 ? (
-                  <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-400">데이터가 없습니다.</td></tr>
+                  <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400">데이터가 없습니다.</td></tr>
                 ) : (
                   userStatsList.map((stat) => (
                     <tr
@@ -1286,6 +1321,9 @@ const LoginHistory: React.FC = () => {
                       <td className="px-4 py-3 font-medium text-gray-800">{stat.userName}</td>
                       <td className="px-4 py-3 text-right font-bold text-blue-600">{stat.totalLogins}회</td>
                       <td className="px-4 py-3 text-right text-gray-600">{stat.uniqueIps}개</td>
+                      <td className="px-4 py-3 text-gray-600 text-sm">
+                        {formatLocation(stat.lastCountry, stat.lastCity) || <span className="text-gray-300">-</span>}
+                      </td>
                       <td className="px-4 py-3 text-right text-gray-500 text-sm">
                         {new Date(stat.lastLogin).toLocaleString()}
                       </td>
@@ -1322,6 +1360,9 @@ const LoginHistory: React.FC = () => {
                         <Globe size={14} className="text-green-600" />
                       </div>
                       <span className="font-mono text-sm text-gray-800">{stat.ip}</span>
+                      {formatLocation(stat.country, stat.city) && (
+                        <span className="text-xs text-gray-500 ml-1">{formatLocation(stat.country, stat.city)}</span>
+                      )}
                     </div>
                     <span className="text-lg font-bold text-green-600">{stat.totalLogins}회</span>
                   </div>
@@ -1340,6 +1381,7 @@ const LoginHistory: React.FC = () => {
               <thead className="bg-gray-50 text-gray-600 font-medium">
                 <tr>
                   <th className="px-4 py-3">IP 주소</th>
+                  <th className="px-4 py-3">위치</th>
                   <th className="px-4 py-3 text-right">사용자 수</th>
                   <th className="px-4 py-3 text-right">총 접속</th>
                   <th className="px-4 py-3 text-right">최근 접속</th>
@@ -1347,11 +1389,11 @@ const LoginHistory: React.FC = () => {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {loading ? (
-                  <tr><td colSpan={4} className="p-8 text-center text-gray-500">
+                  <tr><td colSpan={5} className="p-8 text-center text-gray-500">
                     <Loader2 className="w-5 h-5 animate-spin inline mr-2" />로딩 중...
                   </td></tr>
                 ) : ipStatsList.length === 0 ? (
-                  <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-400">데이터가 없습니다.</td></tr>
+                  <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400">데이터가 없습니다.</td></tr>
                 ) : (
                   ipStatsList.map((stat) => (
                     <tr
@@ -1360,6 +1402,9 @@ const LoginHistory: React.FC = () => {
                       className="hover:bg-green-50 cursor-pointer transition-colors"
                     >
                       <td className="px-4 py-3 font-mono text-sm text-gray-800">{stat.ip}</td>
+                      <td className="px-4 py-3 text-gray-600 text-sm">
+                        {formatLocation(stat.country, stat.city) || <span className="text-gray-300">-</span>}
+                      </td>
                       <td className="px-4 py-3 text-right text-gray-600">{stat.userCount}명</td>
                       <td className="px-4 py-3 text-right font-bold text-green-600">{stat.totalLogins}회</td>
                       <td className="px-4 py-3 text-right text-gray-500 text-sm">
@@ -1407,7 +1452,12 @@ const LoginHistory: React.FC = () => {
                       </div>
                     </div>
                     <div className="flex items-center justify-between text-xs text-gray-500 pt-2 border-t border-gray-100">
-                      <span className="font-mono">{record.ip_address}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono">{record.ip_address}</span>
+                        {formatLocation(record.country, record.city) && (
+                          <span>{formatLocation(record.country, record.city)}</span>
+                        )}
+                      </div>
                       <span>{new Date(record.logged_in_at).toLocaleString()}</span>
                     </div>
                   </div>
@@ -1423,17 +1473,18 @@ const LoginHistory: React.FC = () => {
                 <tr>
                   <th className="px-4 py-3">사용자</th>
                   <th className="px-4 py-3">IP 주소</th>
+                  <th className="px-4 py-3">위치</th>
                   <th className="px-4 py-3">접속 환경</th>
                   <th className="px-4 py-3">로그인 시간</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {loading ? (
-                  <tr><td colSpan={4} className="p-8 text-center text-gray-500">
+                  <tr><td colSpan={5} className="p-8 text-center text-gray-500">
                     <Loader2 className="w-5 h-5 animate-spin inline mr-2" />로딩 중...
                   </td></tr>
                 ) : history.length === 0 ? (
-                  <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-400">이력이 없습니다.</td></tr>
+                  <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400">이력이 없습니다.</td></tr>
                 ) : (
                   history.map((record) => {
                     const parsed = parseUserAgent(record.user_agent);
@@ -1448,6 +1499,9 @@ const LoginHistory: React.FC = () => {
                       >
                         <td className="px-4 py-3 font-medium text-gray-800">{userName}</td>
                         <td className="px-4 py-3 font-mono text-xs text-gray-600">{record.ip_address}</td>
+                        <td className="px-4 py-3 text-gray-600 text-sm">
+                          {formatLocation(record.country, record.city) || <span className="text-gray-300">-</span>}
+                        </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-2">
                             <DeviceIcon size={14} className="text-gray-400 flex-shrink-0" />
@@ -1526,6 +1580,7 @@ const LoginHistory: React.FC = () => {
                         <thead className="bg-gray-50 text-gray-600">
                           <tr>
                             <th className="px-3 py-2 text-left">IP</th>
+                            <th className="px-3 py-2 text-left">위치</th>
                             <th className="px-3 py-2 text-right">횟수</th>
                             <th className="px-3 py-2 text-right">최근 접속</th>
                           </tr>
@@ -1534,6 +1589,9 @@ const LoginHistory: React.FC = () => {
                           {modalData.ipStats.map((stat, idx) => (
                             <tr key={stat.ip} className={idx === 0 ? 'bg-blue-50' : ''}>
                               <td className="px-3 py-2 font-mono text-xs">{stat.ip}</td>
+                              <td className="px-3 py-2 text-sm">
+                                {formatLocation(stat.country, stat.city) || <span className="text-gray-300">-</span>}
+                              </td>
                               <td className="px-3 py-2 text-right font-bold text-blue-600">{stat.count}회</td>
                               <td className="px-3 py-2 text-right text-gray-500 text-xs">
                                 {new Date(stat.lastLogin).toLocaleDateString()}

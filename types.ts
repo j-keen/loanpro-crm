@@ -185,6 +185,8 @@ export interface LoginHistoryRecord {
   user_id: string;
   ip_address: string;
   user_agent: string;
+  country: string | null;
+  city: string | null;
   logged_in_at: string;
   created_at: string;
 }

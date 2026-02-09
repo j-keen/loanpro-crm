@@ -173,17 +173,21 @@ export function useAuth(): UseAuthReturn {
 
     // IP 추적 및 로그인 이력 저장
     try {
-      // 1. IP 가져오기
-      const ipResponse = await fetch('https://api.ipify.org?format=json');
-      const ipData = await ipResponse.json();
-      const ipAddress = ipData.ip;
+      // 1. IP + 지역정보 가져오기 (ip-api.com)
+      const geoResponse = await fetch('http://ip-api.com/json/?fields=status,query,country,city,countryCode');
+      const geoData = await geoResponse.json();
+      const ipAddress = geoData.query || '';
+      const country = geoData.status === 'success' ? geoData.countryCode : null;
+      const city = geoData.status === 'success' ? geoData.city : null;
 
       // 2. 이력 저장 (기존 login_history 테이블)
       if (data.user) {
         await supabase.from('login_history').insert({
           user_id: data.user.id,
           ip_address: ipAddress,
-          user_agent: navigator.userAgent
+          user_agent: navigator.userAgent,
+          country,
+          city,
         });
 
         // 3. 활동 로그 저장 (새 activity_logs 테이블)
